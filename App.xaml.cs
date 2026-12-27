@@ -34,6 +34,7 @@ public class App : Application
         ShutdownMode = ShutdownMode.OnExplicitShutdown;
         var splash = new SplashWindow();
         splash.Show();
+        var shown = System.Diagnostics.Stopwatch.StartNew();
 
         // --scan is passed when the app relaunches itself as administrator; it has just been
         // through the update check, so go straight to work.
@@ -63,12 +64,19 @@ public class App : Application
         }
 
         splash.SetStatus("Opening System Mania…");
+        // Loading is quick, so hold the splash screen long enough to be seen. Not when the app
+        // has relaunched itself to scan: the user has already seen it and is waiting.
+        var remaining = MinimumSplashTime - shown.Elapsed;
+        if (!autoScan && remaining > TimeSpan.Zero) await Task.Delay(remaining);
         var window = new MainWindow(autoScan, machine, items);
         MainWindow = window;
         window.Show();
         splash.Close();
         ShutdownMode = ShutdownMode.OnMainWindowClose;
     }
+
+    /// <summary>The shortest time the splash screen stays up on a normal start.</summary>
+    private static readonly TimeSpan MinimumSplashTime = TimeSpan.FromSeconds(7);
 
     private static int WriteReport(string path)
     {

@@ -14,7 +14,15 @@
         </Grid.RowDefinitions>
 
         <!-- Header -->
-        <Border Grid.Row="0" Background="{DynamicResource HeaderBand}" Padding="24,16">
+        <!-- A light band in both light and dark mode: the wordmark runs from light blue to
+             navy, and its navy half would disappear on a dark background. -->
+        <Border Grid.Row="0" Padding="24,14" BorderBrush="#9DB6DC" BorderThickness="0,0,0,1">
+            <Border.Background>
+                <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                    <GradientStop Color="#FFFFFF" Offset="0"/>
+                    <GradientStop Color="#D5E5FA" Offset="1"/>
+                </LinearGradientBrush>
+            </Border.Background>
             <DockPanel>
                 <StackPanel x:Name="HeaderButtons" DockPanel.Dock="Right" Orientation="Horizontal"
                             VerticalAlignment="Center">
@@ -27,11 +35,12 @@
                        RenderOptions.BitmapScalingMode="HighQuality"/>
                 <StackPanel>
                     <StackPanel Orientation="Horizontal">
-                        <TextBlock Text="System Mania" FontSize="24" FontWeight="SemiBold" Foreground="White"/>
-                        <TextBlock x:Name="VersionText" FontSize="13" Foreground="#7FA4F5"
-                                   VerticalAlignment="Bottom" Margin="10,0,0,4"/>
+                        <Image Source="/artwork/logo.png" Height="27" VerticalAlignment="Center"
+                               RenderOptions.BitmapScalingMode="HighQuality"/>
+                        <TextBlock x:Name="VersionText" FontSize="13" FontWeight="SemiBold" Foreground="#1D4FC4"
+                                   VerticalAlignment="Bottom" Margin="12,0,0,2"/>
                     </StackPanel>
-                    <TextBlock x:Name="MachineText" Foreground="#AEBBD6" Margin="0,4,0,0"
+                    <TextBlock x:Name="MachineText" Foreground="#3A4A68" Margin="0,6,0,0"
                                Text="Reading this PC…" TextTrimming="CharacterEllipsis"/>
                 </StackPanel>
             </DockPanel>
