@@ -20,6 +20,17 @@ public class App : Application
             return;
         }
 
+        // SystemMania.exe --install-driver <request file> : the elevated copy the app starts to put
+        // an earlier driver version back. No window; the result goes to the file the request names.
+        int helperIndex = Array.IndexOf(e.Args, DriverRollback.HelperSwitch);
+        if (helperIndex >= 0 && helperIndex + 1 < e.Args.Length)
+        {
+            ShutdownMode = ShutdownMode.OnExplicitShutdown;
+            int exitCode = await Task.Run(() => DriverRollback.RunHelper(e.Args[helperIndex + 1]));
+            Shutdown(exitCode);
+            return;
+        }
+
         DispatcherUnhandledException += (_, args) =>
         {
             MessageBox.Show(args.Exception.Message, "System Mania", MessageBoxButton.OK, MessageBoxImage.Error);

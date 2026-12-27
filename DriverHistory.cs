@@ -17,6 +17,8 @@ public class HistoryRecord
     public string Inf { get; set; } = "";
     /// <summary>The driver package's own name, e.g. "nvlddmkm.inf" – stable across versions.</summary>
     public string Package { get; set; } = "";
+    /// <summary>The package's folder in Windows' driver store, e.g. "nvlddmkm.inf_amd64_0a1b2c3d4e5f6789".</summary>
+    public string PackageId { get; set; } = "";
     public string Version { get; set; } = "";
     public string DriverDate { get; set; } = "";
     public string Provider { get; set; } = "";
@@ -46,6 +48,14 @@ public class HistoryStep
     public string Status { get; set; } = "";
     public bool ViaSystemMania { get; set; }
     public string UpdateTitle { get; set; } = "";
+    public string PackageId { get; set; } = "";
+    /// <summary>
+    /// Set on an earlier version that Windows still holds in its driver store: the stored
+    /// package's path, so that version can be installed again.
+    /// </summary>
+    public string StoredInf { get; set; } = "";
+    public bool CanInstall => StoredInf.Length > 0;
+    public bool IsRollback => ViaSystemMania && UpdateTitle.StartsWith(DriverHistory.RollbackTitle);
 }
 
 /// <summary>An update System Mania itself installed: what it was for and when it ran.</summary>
@@ -69,6 +79,8 @@ public class DriverHistoryItem
     public int UpdateCount { get; set; }
     public DateTime LastChange { get; set; }
     public List<HistoryStep> Steps { get; } = new();
+    /// <summary>The device, or the identical devices, this history belongs to.</summary>
+    public List<string> DeviceIds { get; } = new();
 
     public string LastChangeText => LastChange.ToString("yyyy-MM-dd HH:mm");
     public bool HasUpdates => UpdateCount > 0;
@@ -83,6 +95,7 @@ public static class DriverHistory
 {
     private const string LogName = "Microsoft-Windows-Kernel-PnP/Configuration";
     private const int DeviceConfiguredEvent = 400;
+    private const string NotConnected = "Not currently connected";
 
     private static string StorePath => Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
@@ -94,14 +107,28 @@ public static class DriverHistory
         var records = ReadStore();
         var known = new HashSet<string>(records.Select(r => r.Key));
 
-        var fresh = ReadEventLog().Where(r => known.Add(r.Key)).ToList();
+        var logged = ReadEventLog();
+        var fresh = logged.Where(r => known.Add(r.Key)).ToList();
         if (fresh.Count > 0)
         {
             NameDevices(fresh);
             records.AddRange(fresh);
         }
+
+        // Records saved by earlier versions lack the driver-store folder; fill it in while
+        // Windows' log still has the event.
+        bool filled = false;
+        var folders = logged.Where(r => r.PackageId.Length > 0)
+            .GroupBy(r => r.Key).ToDictionary(g => g.Key, g => g.First().PackageId);
+        foreach (var record in records.Where(r => r.PackageId.Length == 0))
+        {
+            if (!folders.TryGetValue(record.Key, out var folder)) continue;
+            record.PackageId = folder;
+            filled = true;
+        }
+
         bool marked = MarkAppInstalls(records);
-        if (fresh.Count > 0 || marked) WriteStore(records);
+        if (fresh.Count > 0 || marked || filled) WriteStore(records);
 
         earliest = records.Count > 0 ? records.Min(r => r.WhenUtc).ToLocalTime() : null;
         return Build(records);
@@ -112,7 +139,13 @@ public static class DriverHistory
     private static string AppInstallsPath => Path.Combine(Path.GetDirectoryName(StorePath)!, "app-installs.json");
 
     /// <summary>Notes that System Mania has just installed an update, so its history entry can say so.</summary>
-    public static void RecordAppInstall(AvailableUpdate update, DateTime startUtc, DateTime endUtc)
+    public static void RecordAppInstall(AvailableUpdate update, DateTime startUtc, DateTime endUtc) =>
+        RecordAppInstall(update.Title, update.HardwareId, update.MatchedDevice, startUtc, endUtc);
+
+    /// <summary>Starts the title of an install that put an earlier version back.</summary>
+    public const string RollbackTitle = "Rolled back to version ";
+
+    public static void RecordAppInstall(string title, string hardwareId, string device, DateTime startUtc, DateTime endUtc)
     {
         try
         {
@@ -121,9 +154,9 @@ public static class DriverHistory
             {
                 StartUtc = startUtc,
                 EndUtc = endUtc,
-                Title = update.Title,
-                HardwareId = update.HardwareId,
-                Device = update.MatchedDevice,
+                Title = title,
+                HardwareId = hardwareId,
+                Device = device,
             });
             Directory.CreateDirectory(Path.GetDirectoryName(AppInstallsPath)!);
             File.WriteAllText(AppInstallsPath, JsonSerializer.Serialize(installs));
@@ -218,6 +251,7 @@ public static class DriverHistory
                         Status = record.Status,
                         ViaSystemMania = record.ViaSystemMania,
                         UpdateTitle = record.UpdateTitle,
+                        PackageId = record.PackageId,
                     });
                     if (ok) lastVersion = record.Version;
                 }
@@ -244,6 +278,19 @@ public static class DriverHistory
                 LastChange = steps[0].When,
             };
             item.Steps.AddRange(steps);
+            item.DeviceIds.AddRange(group.Select(r => r.DeviceId).Distinct(StringComparer.OrdinalIgnoreCase));
+
+            // Earlier versions Windows still holds can be installed again: offer each once, on
+            // its most recent entry. Not for devices that are no longer connected.
+            if (first.Category != NotConnected)
+            {
+                var offered = new HashSet<string> { item.CurrentVersion };
+                foreach (var step in steps.Where(s => s.Succeeded))
+                {
+                    if (!offered.Add(step.Version)) continue;
+                    step.StoredInf = DriverRollback.FindStored(item.Package, step.PackageId, step.Version) ?? "";
+                }
+            }
             items.Add(item);
         }
         return items;
@@ -289,6 +336,7 @@ public static class DriverHistory
                         WhenUtc = ev.TimeCreated.Value.ToUniversalTime(),
                         Inf = Get("DriverName"),
                         Package = PackageName(Get("DriverPackageId"), Get("DriverName")),
+                        PackageId = Get("DriverPackageId"),
                         Version = version,
                         DriverDate = NormaliseDate(Get("DriverDate")),
                         Provider = Get("DriverProvider"),
@@ -347,7 +395,7 @@ public static class DriverHistory
                 // Device no longer present: show its hardware identity, without the instance suffix.
                 int cut = record.DeviceId.LastIndexOf('\\');
                 record.DeviceName = cut > 0 ? record.DeviceId[..cut] : record.DeviceId;
-                record.Category = "Not currently connected";
+                record.Category = NotConnected;
             }
         }
     }

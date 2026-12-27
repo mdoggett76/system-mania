@@ -52,6 +52,15 @@ public partial class MainWindow : Window
         };
     }
 
+    /// <summary>The header's buttons and the status bar belong to Driver Mania.</summary>
+    private void Sections_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (!ReferenceEquals(e.OriginalSource, Sections)) return; // not a list or inner tab
+        bool drivers = ReferenceEquals(Sections.SelectedItem, DriverSection);
+        HeaderButtons.Visibility = drivers ? Visibility.Visible : Visibility.Hidden;
+        StatusBar.Visibility = drivers ? Visibility.Visible : Visibility.Collapsed;
+    }
+
     // ---------- Inventory ----------
 
     private async void Refresh_Click(object sender, RoutedEventArgs e) => await RefreshInventoryAsync();
@@ -536,18 +545,75 @@ public partial class MainWindow : Window
             item.UpdateCount == 1 ? "1 update" : $"{item.UpdateCount} updates",
         }.Where(t => t.Length > 0));
 
-        foreach (var step in item.Steps) HistorySteps.Children.Add(BuildHistoryStep(step));
+        foreach (var step in item.Steps) HistorySteps.Children.Add(BuildHistoryStep(item, step));
+    }
+
+    /// <summary>Puts an earlier version of a driver back, from the copy Windows still holds.</summary>
+    private async Task InstallEarlierVersionAsync(DriverHistoryItem item, HistoryStep step)
+    {
+        if (_busy) return;
+
+        var hardwareIds = await Task.Run(() => DriverRollback.HardwareIdsOf(item.DeviceIds));
+        if (hardwareIds.Count == 0)
+        {
+            MessageBox.Show(this, $"{item.DeviceName} is not connected at the moment, so its driver cannot be changed.",
+                "System Mania", MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+
+        var confirm = MessageBox.Show(this,
+            $"Install version {step.Version} of the driver for:\n\n    {item.DeviceName}\n\n" +
+            $"It replaces version {item.CurrentVersion}. The device stops for a moment while its driver is " +
+            "changed – the screen may go blank, or a connection may drop – and a restart may be needed.\n\n" +
+            "A restore point is created first. Windows Update may offer the newer version again later." +
+            (UpdateService.IsElevated ? "" : "\n\nWindows will ask you to allow System Mania to make the change.") +
+            "\n\nContinue?",
+            "System Mania", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No);
+        if (confirm != MessageBoxResult.Yes) return;
+
+        if (!BeginWork($"Installing version {step.Version} for {item.DeviceName}…")) return;
+        var startedUtc = DateTime.UtcNow;
+        RollbackResult result;
+        try
+        {
+            result = await DriverRollback.InstallAsync(step.StoredInf, hardwareIds, restorePoint: true);
+        }
+        catch (Exception ex)
+        {
+            result = new RollbackResult { Error = ex.Message };
+        }
+
+        if (!result.Succeeded)
+        {
+            EndWork("The driver was not changed.");
+            MessageBox.Show(this, $"Version {step.Version} could not be installed.\n\n{result.Error}",
+                "System Mania", MessageBoxButton.OK, MessageBoxImage.Warning);
+            return;
+        }
+
+        DriverHistory.RecordAppInstall(DriverHistory.RollbackTitle + step.Version, "", item.DeviceName,
+            startedUtc, DateTime.UtcNow);
+        EndWork($"Version {step.Version} installed for {item.DeviceName}.");
+        MessageBox.Show(this,
+            $"Version {step.Version} is now installed for {item.DeviceName}." +
+            (result.RestartNeeded ? "\n\nRestart the PC to finish the change." : "") +
+            (result.RestorePointMade ? "" : "\n\nWindows did not create a restore point (it limits how often one can be made)."),
+            "System Mania", MessageBoxButton.OK, MessageBoxImage.Information);
+
+        await RefreshInventoryAsync();
+        await LoadHistoryAsync();
     }
 
     /// <summary>One entry in the history pane: when, what changed, and which driver package.</summary>
-    private static UIElement BuildHistoryStep(HistoryStep step)
+    private UIElement BuildHistoryStep(DriverHistoryItem item, HistoryStep step)
     {
         var panel = new StackPanel();
 
         var heading = new TextBlock { FontWeight = FontWeights.SemiBold };
         heading.SetResourceReference(TextBlock.ForegroundProperty, "Ink");
         heading.Inlines.Add(new Run(step.When.ToString("d MMM yyyy, HH:mm") + "    "));
-        var kind = new Run(!step.Succeeded ? "Failed" : step.IsUpdate ? "Updated" : "Installed");
+        var kind = new Run(!step.Succeeded ? "Failed" : step.IsRollback ? "Rolled back"
+            : step.IsUpdate ? "Updated" : "Installed");
         kind.SetResourceReference(TextElement.ForegroundProperty,
             !step.Succeeded ? "Warn" : step.IsUpdate ? "Good" : "Muted");
         heading.Inlines.Add(kind);
@@ -565,8 +631,8 @@ public partial class MainWindow : Window
         {
             var note = new TextBlock { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 0) };
             note.SetResourceReference(TextBlock.ForegroundProperty, "Link");
-            note.Text = "Updated using System Mania" +
-                        (step.UpdateTitle.Length > 0 ? $" – {step.UpdateTitle}" : "");
+            note.Text = step.IsRollback ? "Earlier version installed using System Mania"
+                : "Updated using System Mania" + (step.UpdateTitle.Length > 0 ? $" – {step.UpdateTitle}" : "");
             panel.Children.Add(note);
         }
 
@@ -580,6 +646,21 @@ public partial class MainWindow : Window
             step.Inbox ? "included with Windows" : "",
         }.Where(t => t.Length > 0));
         panel.Children.Add(facts);
+
+        if (step.CanInstall)
+        {
+            var button = new Button
+            {
+                Content = $"Install version {step.Version}",
+                Style = (Style)FindResource("FlatButton"),
+                Padding = new Thickness(12, 5, 12, 5),
+                Margin = new Thickness(0, 8, 0, 0),
+                HorizontalAlignment = HorizontalAlignment.Left,
+                ToolTip = "Windows still holds this version, so it can be put back in place of the current one.",
+            };
+            button.Click += async (_, _) => await InstallEarlierVersionAsync(item, step);
+            panel.Children.Add(button);
+        }
 
         var card = new Border
         {

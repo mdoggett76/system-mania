@@ -16,6 +16,11 @@ version of each, and finds, explains and installs available updates.
 - **Update history** – lists the drivers that have been updated, with each one's version history,
   and notes which updates were installed through System Mania. Windows keeps only a short log, so
   the app saves what it finds on every run and the history builds up over time.
+- **Earlier driver versions** – from the update history, an earlier version of a driver can be
+  installed again when Windows still holds it, for when a new driver causes trouble.
+- **Disk Mania** – details of each disk, live read/write activity, and a speed test that compares disks.
+- **Benchmark Mania** – CPU, memory and GPU benchmarks, saved over time and set beside the driver
+  updates made between runs.
 - **Light and dark** – follows the Windows app mode setting and switches live; `--theme dark` or
   `--theme light` on the command line overrides it.
 - **Self-updating** – on start-up the splash screen checks this repository's releases and installs
