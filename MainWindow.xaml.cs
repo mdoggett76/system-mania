@@ -30,8 +30,15 @@ public partial class MainWindow : Window
         _inventoryView.Filter = InventoryFilter;
         InventoryGrid.ItemsSource = _inventoryView;
         UpdatesGrid.ItemsSource = _updates;
+        ApplyDefaultSort();
 
         Title = $"System Mania {AppUpdater.VersionLabel}" + (UpdateService.IsElevated ? " (Administrator)" : "");
+        // Title bar follows the light/dark palette, including when Windows switches while open.
+        SourceInitialized += (_, _) => Theme.ApplyTitleBar(this);
+        Action themeChanged = () => Theme.ApplyTitleBar(this);
+        Theme.Changed += themeChanged;
+        Closed += (_, _) => Theme.Changed -= themeChanged;
+
         Loaded += async (_, _) =>
         {
             if (machine != null && items != null) ShowInventory(machine, items);
@@ -86,6 +93,27 @@ public partial class MainWindow : Window
         }
     }
 
+    /// <summary>
+    /// The default order, applied on first load and after every scan:
+    /// Installed by Device and Available updates by Update, both A to Z.
+    /// </summary>
+    private void ApplyDefaultSort()
+    {
+        SortAscending(InventoryGrid, DeviceColumn, nameof(InventoryItem.DisplayName));
+        SortAscending(UpdatesGrid, UpdateColumn, nameof(AvailableUpdate.Title));
+    }
+
+    private static void SortAscending(DataGrid grid, DataGridColumn column, string property)
+    {
+        var view = CollectionViewSource.GetDefaultView(grid.ItemsSource);
+        view.SortDescriptions.Clear();
+        view.SortDescriptions.Add(new SortDescription(property, ListSortDirection.Ascending));
+
+        // The heading arrows are driven by each column's SortDirection.
+        foreach (var other in grid.Columns) other.SortDirection = null;
+        column.SortDirection = ListSortDirection.Ascending;
+    }
+
     private bool InventoryFilter(object obj)
     {
         var item = (InventoryItem)obj;
@@ -131,6 +159,7 @@ public partial class MainWindow : Window
             _updates.Clear();
             foreach (var update in manufacturer.Updates.Concat(updates)) _updates.Add(update);
             UpdateService.Match(_inventory, _updates);
+            ApplyDefaultSort();
             _inventoryView.Refresh();
 
             UpdatesTab.Header = $"Available updates ({_updates.Count})";
@@ -289,7 +318,9 @@ public partial class MainWindow : Window
     {
         if (string.IsNullOrWhiteSpace(value)) return;
         if (DetailFacts.Inlines.Count > 0) DetailFacts.Inlines.Add(new LineBreak());
-        DetailFacts.Inlines.Add(new Run(label + ":  ") { Foreground = (System.Windows.Media.Brush)FindResource("Muted") });
+        var caption = new Run(label + ":  ");
+        caption.SetResourceReference(TextElement.ForegroundProperty, "Muted"); // follows light/dark switches
+        DetailFacts.Inlines.Add(caption);
         DetailFacts.Inlines.Add(new Run(value));
     }
 
@@ -301,8 +332,8 @@ public partial class MainWindow : Window
         var link = new Hyperlink(new Run(label)) 
         {
             ToolTip = url,
-            Foreground = (System.Windows.Media.Brush)FindResource("Accent"),
         };
+        link.SetResourceReference(TextElement.ForegroundProperty, "Link"); // follows light/dark switches
         link.Click += (_, _) =>
         {
             try { Process.Start(new ProcessStartInfo(uri.AbsoluteUri) { UseShellExecute = true }); }

@@ -26,6 +26,10 @@ public class App : Application
             args.Handled = true;
         };
 
+        // Light or dark, following Windows. "--theme dark" / "--theme light" overrides it.
+        int themeIndex = Array.IndexOf(e.Args, "--theme");
+        Theme.Initialize(this, themeIndex >= 0 && themeIndex + 1 < e.Args.Length ? e.Args[themeIndex + 1] : null);
+
         // The splash screen closing must not end the app before the main window exists.
         ShutdownMode = ShutdownMode.OnExplicitShutdown;
         var splash = new SplashWindow();
