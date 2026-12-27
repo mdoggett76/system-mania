@@ -10,11 +10,17 @@
     <RootNamespace>SystemMania</RootNamespace>
     <Product>System Mania</Product>
     <AssemblyTitle>System Mania</AssemblyTitle>
-    <Version>0.3.0</Version>
+    <Version>0.4.0</Version>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>app.ico</ApplicationIcon>
     <StartupObject>SystemMania.Program</StartupObject>
   </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Mania-series artwork, made with the shared scripts (see artwork\README.md). -->
+    <Resource Include="artwork\app-icon-256.png" />
+    <Resource Include="artwork\logo.png" />
+  </ItemGroup>
 
   <ItemGroup>
     <PackageReference Include="System.Management" Version="10.0.0" />

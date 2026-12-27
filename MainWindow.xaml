@@ -22,6 +22,9 @@
                     <Button Content="Scan for updates" Style="{StaticResource PrimaryButton}"
                             Margin="10,0,0,0" Click="Scan_Click"/>
                 </StackPanel>
+                <Image DockPanel.Dock="Left" Source="/artwork/app-icon-256.png" Width="46" Height="46"
+                       Margin="0,0,14,0" VerticalAlignment="Center"
+                       RenderOptions.BitmapScalingMode="HighQuality"/>
                 <StackPanel>
                     <StackPanel Orientation="Horizontal">
                         <TextBlock Text="System Mania" FontSize="24" FontWeight="SemiBold" Foreground="White"/>
