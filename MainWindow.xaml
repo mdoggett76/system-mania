@@ -128,6 +128,9 @@
                         <CheckBox x:Name="HideWindowsUpdate" Content="Hide updates from Windows Update"
                                   VerticalAlignment="Center"
                                   Checked="UpdatesFilter_Changed" Unchecked="UpdatesFilter_Changed"/>
+                        <CheckBox x:Name="ShowHiddenUpdates" Content="Show updates I have hidden" Margin="22,0,0,0"
+                                  VerticalAlignment="Center" Visibility="Collapsed"
+                                  Checked="UpdatesFilter_Changed" Unchecked="UpdatesFilter_Changed"/>
                     </StackPanel>
 
                     <Grid Grid.Row="1" Grid.Column="0">
@@ -146,7 +149,7 @@
                                 <DataGridTextColumn Header="Source" Binding="{Binding Source}" Width="140"/>
                                 <DataGridTextColumn Header="Installed version" Binding="{Binding InstalledVersion}" Width="130"/>
                                 <DataGridTextColumn Header="Size" Binding="{Binding SizeText}" Width="80"/>
-                                <DataGridTextColumn Header="State" Binding="{Binding State}" Width="1.2*"/>
+                                <DataGridTextColumn Header="State" Binding="{Binding State}" Width="1.2*" MinWidth="210"/>
                             </DataGrid.Columns>
                         </DataGrid>
                         <TextBlock x:Name="UpdatesEmptyText" TextWrapping="Wrap" TextAlignment="Center"
@@ -167,9 +170,14 @@
                                            Text="Select an update to see its details."/>
                                 <TextBlock x:Name="DetailFacts" TextWrapping="Wrap" Margin="0,12,0,0"
                                            Foreground="{DynamicResource Ink}" LineHeight="21"/>
+                                <TextBlock x:Name="DetailWarning" TextWrapping="Wrap" Margin="0,14,0,0"
+                                           Foreground="{DynamicResource Warn}" LineHeight="20" Visibility="Collapsed"/>
                                 <TextBlock x:Name="DetailNotes" TextWrapping="Wrap" Margin="0,14,0,0"
                                            Foreground="{DynamicResource Ink}" LineHeight="20"/>
                                 <StackPanel x:Name="DetailLinks" Margin="0,14,0,0"/>
+                                <Button x:Name="HideUpdateButton" Style="{StaticResource FlatButton}" Padding="12,5"
+                                        Margin="0,14,0,0" HorizontalAlignment="Left" Visibility="Collapsed"
+                                        Click="HideUpdate_Click"/>
                             </StackPanel>
                         </ScrollViewer>
                     </Border>

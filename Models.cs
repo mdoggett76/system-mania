@@ -105,6 +105,16 @@ public class AvailableUpdate : Observable
     public string CatalogUrl =>
         "https://www.catalog.update.microsoft.com/Search.aspx?q=" + Uri.EscapeDataString(UpdateId);
 
+    /// <summary>
+    /// When Windows Update last reported installing this very update successfully. An update that
+    /// is offered again after that did not stay installed.
+    /// </summary>
+    public DateTime? InstalledBefore { get; set; }
+    public const string OfferedAgain = "Installed, offered again";
+
+    /// <summary>Hidden from the list by the user (see <see cref="HiddenUpdates"/>).</summary>
+    public bool IsHidden => HiddenUpdates.Contains(UpdateId);
+
     private string _state = "Available";
     public string State { get => _state; set => Set(ref _state, value); }
 

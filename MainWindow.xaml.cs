@@ -177,15 +177,17 @@ public partial class MainWindow : Window
             ApplyDefaultSort();
             _inventoryView.Refresh();
 
-            UpdatesTab.Header = $"Available updates ({_updates.Count})";
+            ShowUpdatesSummary();
             ShowUpdatesEmptyText();
             ShowDetails(null);
             Tabs.SelectedItem = UpdatesTab;
             if (_updates.Count > 0) UpdatesGrid.SelectedIndex = 0;
 
-            EndWork((_updates.Count == 0
+            int offered = _updates.Count(u => !u.IsHidden), hidden = _updates.Count - offered;
+            EndWork((offered == 0
                 ? "Scan complete. No updates available."
-                : $"Scan complete. {_updates.Count} update(s) available.") +
+                : $"Scan complete. {offered} update(s) available.") +
+                (hidden > 0 ? $"  {hidden} hidden." : "") +
                 (manufacturer.Error != null
                     ? "  Manufacturer sources could not be reached: " + manufacturer.Error
                     : ""));
@@ -210,11 +212,28 @@ public partial class MainWindow : Window
         DetailFacts.Inlines.Clear();
         DetailLinks.Children.Clear();
         DetailNotes.Text = "";
+        DetailWarning.Visibility = Visibility.Collapsed;
+        HideUpdateButton.Visibility = Visibility.Collapsed;
 
         if (update == null)
         {
             DetailTitle.Text = "Select an update to see its details.";
             return;
+        }
+
+        if (update.InstalledBefore is DateTime before)
+        {
+            DetailWarning.Visibility = Visibility.Visible;
+            DetailWarning.Text =
+                $"Windows installed this update successfully on {before:d MMMM yyyy} at {before:HH:mm}, but is offering " +
+                "it again, so it did not stay installed. This usually happens when the PC already has a newer " +
+                "version of the same driver and the older one is removed again straight after. Installing it " +
+                "again is unlikely to change anything; you can hide it so it is no longer listed.";
+        }
+        if (update.UpdateId.Length > 0)
+        {
+            HideUpdateButton.Visibility = Visibility.Visible;
+            HideUpdateButton.Content = update.IsHidden ? "Show this update again" : "Hide this update";
         }
 
         DetailTitle.Text = update.Title;
@@ -458,8 +477,37 @@ public partial class MainWindow : Window
 
     // ---------- Available updates filter ----------
 
-    private bool UpdatesFilter(object obj) =>
-        HideWindowsUpdate.IsChecked != true || ((AvailableUpdate)obj).IsManufacturer;
+    private bool UpdatesFilter(object obj)
+    {
+        var update = (AvailableUpdate)obj;
+        if (update.IsHidden && ShowHiddenUpdates.IsChecked != true) return false;
+        return HideWindowsUpdate.IsChecked != true || update.IsManufacturer;
+    }
+
+    /// <summary>The tab's count leaves out hidden updates; the "show hidden" box appears only when there are some.</summary>
+    private void ShowUpdatesSummary()
+    {
+        int hidden = _updates.Count(u => u.IsHidden);
+        UpdatesTab.Header = $"Available updates ({_updates.Count - hidden})";
+        ShowHiddenUpdates.Content = $"Show updates I have hidden ({hidden})";
+        ShowHiddenUpdates.Visibility = hidden > 0 ? Visibility.Visible : Visibility.Collapsed;
+        if (hidden == 0) ShowHiddenUpdates.IsChecked = false;
+    }
+
+    private void HideUpdate_Click(object sender, RoutedEventArgs e)
+    {
+        if (UpdatesGrid.SelectedItem is not AvailableUpdate update) return;
+        bool hide = !update.IsHidden;
+        HiddenUpdates.Set(update.UpdateId, hide);
+        if (hide) update.IsSelected = false; // a hidden update must not be installed by accident
+        ShowUpdatesSummary();
+        CollectionViewSource.GetDefaultView(_updates).Refresh();
+        if (UpdatesGrid.SelectedItem == null) ShowDetails(null); else ShowDetails(update);
+        ShowUpdatesEmptyText();
+        StatusText.Text = hide
+            ? $"“{update.Title}” is hidden. Tick “Show updates I have hidden” to see it again."
+            : $"“{update.Title}” is listed again.";
+    }
 
     private void UpdatesFilter_Changed(object sender, RoutedEventArgs e)
     {
@@ -479,6 +527,7 @@ public partial class MainWindow : Window
         UpdatesEmptyText.Text =
             !_scanned ? "Select “Scan for updates” to check for newer drivers and firmware."
             : _updates.Count == 0 ? "No driver or firmware updates were found for this PC."
+            : _updates.All(u => u.IsHidden) ? "The only updates found are ones you have hidden."
             : "All available updates come from Windows Update and are hidden by the filter.";
     }
 

@@ -47,10 +47,48 @@ public class UpdateService
         RunSearch("IsInstalled=0 and IsHidden=0 and Type='Driver' and DeploymentAction='OptionalInstallation'",
             found, required: false);
 
+        // An update Windows has already installed successfully, yet offers again, did not stay
+        // installed: say so instead of presenting it as new.
+        var installed = InstalledBefore();
+        foreach (var update in found.Values)
+        {
+            if (!installed.TryGetValue(update.UpdateId, out var when)) continue;
+            update.InstalledBefore = when;
+            update.State = AvailableUpdate.OfferedAgain;
+        }
+
         return found.Values
             .OrderBy(u => u.IsFirmware ? 0 : 1)
             .ThenBy(u => u.Title, StringComparer.CurrentCultureIgnoreCase)
             .ToList();
+    }
+
+    /// <summary>Updates in Windows Update's history that were installed successfully, with the latest time of each.</summary>
+    private Dictionary<string, DateTime> InstalledBefore()
+    {
+        var result = new Dictionary<string, DateTime>(StringComparer.OrdinalIgnoreCase);
+        try
+        {
+            dynamic searcher = Session.CreateUpdateSearcher();
+            int total = searcher.GetTotalHistoryCount();
+            if (total == 0) return result;
+            dynamic history = searcher.QueryHistory(0, Math.Min(total, 500));
+            int count = history.Count;
+            for (int i = 0; i < count; i++)
+            {
+                dynamic entry = history.Item(i);
+                // Operation 1 = installation; ResultCode 2 = succeeded.
+                if ((int)entry.Operation != 1 || (int)entry.ResultCode != 2) continue;
+                string id = (string)entry.UpdateIdentity.UpdateID;
+                DateTime when = ((DateTime)entry.Date).ToLocalTime();
+                if (!result.TryGetValue(id, out var known) || when > known) result[id] = when;
+            }
+        }
+        catch (Exception)
+        {
+            // History unavailable: updates are simply shown as available.
+        }
+        return result;
     }
 
     private void RunSearch(string criteria, Dictionary<string, AvailableUpdate> found, bool required)
