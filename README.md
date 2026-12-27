@@ -13,6 +13,9 @@ version of each, and finds, explains and installs available updates.
 - **Install** – downloads and installs the Windows Update items you tick, optionally creating a
   system restore point first. Manufacturer firmware packages are downloaded and checksum-verified
   for you to apply with the maker's tool.
+- **Update history** – lists the drivers that have been updated, with each one's version history,
+  and notes which updates were installed through System Mania. Windows keeps only a short log, so
+  the app saves what it finds on every run and the history builds up over time.
 - **Light and dark** – follows the Windows app mode setting and switches live; `--theme dark` or
   `--theme light` on the command line overrides it.
 - **Self-updating** – on start-up the splash screen checks this repository's releases and installs

@@ -12,6 +12,7 @@ public partial class MainWindow : Window
 {
     private readonly ObservableCollection<InventoryItem> _inventory = new();
     private readonly ObservableCollection<AvailableUpdate> _updates = new();
+    private readonly ObservableCollection<DriverHistoryItem> _history = new();
     private readonly UpdateService _updateService = new();
     private readonly ICollectionView _inventoryView;
     private readonly bool _autoScan;
@@ -30,6 +31,9 @@ public partial class MainWindow : Window
         _inventoryView.Filter = InventoryFilter;
         InventoryGrid.ItemsSource = _inventoryView;
         UpdatesGrid.ItemsSource = _updates;
+        HistoryGrid.ItemsSource = _history;
+        CollectionViewSource.GetDefaultView(_updates).Filter = UpdatesFilter;
+        CollectionViewSource.GetDefaultView(_history).Filter = HistoryFilter;
         ApplyDefaultSort();
 
         Title = $"System Mania {AppUpdater.VersionLabel}" + (UpdateService.IsElevated ? " (Administrator)" : "");
@@ -43,6 +47,7 @@ public partial class MainWindow : Window
         {
             if (machine != null && items != null) ShowInventory(machine, items);
             else await RefreshInventoryAsync();
+            _ = LoadHistoryAsync();
             if (_autoScan) await ScanAsync();
         };
     }
@@ -101,6 +106,7 @@ public partial class MainWindow : Window
     {
         SortAscending(InventoryGrid, DeviceColumn, nameof(InventoryItem.DisplayName));
         SortAscending(UpdatesGrid, UpdateColumn, nameof(AvailableUpdate.Title));
+        SortAscending(HistoryGrid, HistoryDeviceColumn, nameof(DriverHistoryItem.DeviceName));
     }
 
     private static void SortAscending(DataGrid grid, DataGridColumn column, string property)
@@ -163,8 +169,7 @@ public partial class MainWindow : Window
             _inventoryView.Refresh();
 
             UpdatesTab.Header = $"Available updates ({_updates.Count})";
-            UpdatesEmptyText.Text = "No driver or firmware updates were found for this PC.";
-            UpdatesEmptyText.Visibility = _updates.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+            ShowUpdatesEmptyText();
             ShowDetails(null);
             Tabs.SelectedItem = UpdatesTab;
             if (_updates.Count > 0) UpdatesGrid.SelectedIndex = 0;
@@ -346,7 +351,9 @@ public partial class MainWindow : Window
 
     private void SelectAll_Click(object sender, RoutedEventArgs e)
     {
-        foreach (var update in _updates) update.IsSelected = !update.State.StartsWith("Installed");
+        // Only what is on screen: items hidden by the filter are left alone.
+        foreach (AvailableUpdate update in CollectionViewSource.GetDefaultView(_updates))
+            update.IsSelected = !update.State.StartsWith("Installed");
     }
 
     private void SelectNone_Click(object sender, RoutedEventArgs e)
@@ -419,6 +426,7 @@ public partial class MainWindow : Window
             outcome.Failed > 0 ? MessageBoxImage.Warning : MessageBoxImage.Information);
 
         await RefreshInventoryAsync();
+        _ = LoadHistoryAsync(); // the installs just made are now in Windows' log
     }
 
     private void RelaunchElevated()
@@ -437,6 +445,151 @@ public partial class MainWindow : Window
         {
             StatusText.Text = "Administrator rights were not granted, so nothing was installed.";
         }
+    }
+
+    // ---------- Available updates filter ----------
+
+    private bool UpdatesFilter(object obj) =>
+        HideWindowsUpdate.IsChecked != true || ((AvailableUpdate)obj).IsManufacturer;
+
+    private void UpdatesFilter_Changed(object sender, RoutedEventArgs e)
+    {
+        CollectionViewSource.GetDefaultView(_updates).Refresh();
+        // Hidden items must not be installed by accident.
+        if (HideWindowsUpdate.IsChecked == true)
+            foreach (var update in _updates.Where(u => !u.IsManufacturer)) update.IsSelected = false;
+        if (UpdatesGrid.SelectedItem == null) ShowDetails(null);
+        ShowUpdatesEmptyText();
+    }
+
+    /// <summary>Explains an empty updates list: not scanned yet, nothing found, or all filtered out.</summary>
+    private void ShowUpdatesEmptyText()
+    {
+        int shown = CollectionViewSource.GetDefaultView(_updates).Cast<object>().Count();
+        UpdatesEmptyText.Visibility = shown == 0 ? Visibility.Visible : Visibility.Collapsed;
+        UpdatesEmptyText.Text =
+            !_scanned ? "Select “Scan for updates” to check for newer drivers and firmware."
+            : _updates.Count == 0 ? "No driver or firmware updates were found for this PC."
+            : "All available updates come from Windows Update and are hidden by the filter.";
+    }
+
+    // ---------- Update history ----------
+
+    private async Task LoadHistoryAsync()
+    {
+        try
+        {
+            DateTime? earliest = null;
+            var items = await Task.Run(() => DriverHistory.Load(out earliest));
+            _history.Clear();
+            foreach (var item in items) _history.Add(item);
+            HistoryRangeText.Text = earliest is DateTime since
+                ? $"Records go back to {since:d MMMM yyyy}."
+                : "";
+        }
+        catch (Exception ex)
+        {
+            HistoryRangeText.Text = "Could not read the update history: " + ex.Message;
+        }
+        UpdateHistorySummary();
+    }
+
+    private bool HistoryFilter(object obj) =>
+        HistoryShowAll.IsChecked == true || ((DriverHistoryItem)obj).HasUpdates;
+
+    private void HistoryFilter_Changed(object sender, RoutedEventArgs e)
+    {
+        CollectionViewSource.GetDefaultView(_history).Refresh();
+        UpdateHistorySummary();
+    }
+
+    private void UpdateHistorySummary()
+    {
+        int shown = CollectionViewSource.GetDefaultView(_history).Cast<object>().Count();
+        HistoryTab.Header = $"Update history ({_history.Count(h => h.HasUpdates)})";
+        HistoryEmptyText.Visibility = shown == 0 ? Visibility.Visible : Visibility.Collapsed;
+        HistoryEmptyText.Text = _history.Count == 0
+            ? "No driver installations have been recorded yet."
+            : "No driver updates have been recorded yet. Windows keeps only a short log of driver " +
+              "changes; System Mania saves what it finds each time it runs, so history builds up from now on.";
+        if (HistoryGrid.SelectedItem == null) ShowHistory(null);
+    }
+
+    private void HistoryGrid_SelectionChanged(object sender, SelectionChangedEventArgs e) =>
+        ShowHistory(HistoryGrid.SelectedItem as DriverHistoryItem);
+
+    private void ShowHistory(DriverHistoryItem? item)
+    {
+        HistorySteps.Children.Clear();
+        if (item == null)
+        {
+            HistoryTitle.Text = "Select a driver to see its update history.";
+            HistorySubtitle.Text = "";
+            return;
+        }
+
+        HistoryTitle.Text = item.DeviceName;
+        HistorySubtitle.Text = string.Join("   ·   ", new[]
+        {
+            item.Category,
+            item.Package,
+            item.UpdateCount == 1 ? "1 update" : $"{item.UpdateCount} updates",
+        }.Where(t => t.Length > 0));
+
+        foreach (var step in item.Steps) HistorySteps.Children.Add(BuildHistoryStep(step));
+    }
+
+    /// <summary>One entry in the history pane: when, what changed, and which driver package.</summary>
+    private static UIElement BuildHistoryStep(HistoryStep step)
+    {
+        var panel = new StackPanel();
+
+        var heading = new TextBlock { FontWeight = FontWeights.SemiBold };
+        heading.SetResourceReference(TextBlock.ForegroundProperty, "Ink");
+        heading.Inlines.Add(new Run(step.When.ToString("d MMM yyyy, HH:mm") + "    "));
+        var kind = new Run(!step.Succeeded ? "Failed" : step.IsUpdate ? "Updated" : "Installed");
+        kind.SetResourceReference(TextElement.ForegroundProperty,
+            !step.Succeeded ? "Warn" : step.IsUpdate ? "Good" : "Muted");
+        heading.Inlines.Add(kind);
+        panel.Children.Add(heading);
+
+        var change = new TextBlock { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 0) };
+        change.SetResourceReference(TextBlock.ForegroundProperty, "Ink");
+        change.Text = !step.Succeeded ? $"Version {step.Version} could not be installed ({step.Status})"
+            : step.IsUpdate && step.PreviousVersion == step.Version ? $"Version {step.Version} reinstalled"
+            : step.IsUpdate ? $"{step.PreviousVersion}  →  {step.Version}"
+            : $"Version {step.Version}";
+        panel.Children.Add(change);
+
+        if (step.ViaSystemMania)
+        {
+            var note = new TextBlock { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 0) };
+            note.SetResourceReference(TextBlock.ForegroundProperty, "Link");
+            note.Text = "Updated using System Mania" +
+                        (step.UpdateTitle.Length > 0 ? $" – {step.UpdateTitle}" : "");
+            panel.Children.Add(note);
+        }
+
+        var facts = new TextBlock { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 0) };
+        facts.SetResourceReference(TextBlock.ForegroundProperty, "Muted");
+        facts.Text = string.Join("   ·   ", new[]
+        {
+            step.Provider,
+            step.DriverDate.Length > 0 ? "driver dated " + step.DriverDate : "",
+            step.Inf,
+            step.Inbox ? "included with Windows" : "",
+        }.Where(t => t.Length > 0));
+        panel.Children.Add(facts);
+
+        var card = new Border
+        {
+            Child = panel,
+            Padding = new Thickness(0, 0, 0, 12),
+            Margin = new Thickness(0, 0, 0, 12),
+            BorderThickness = new Thickness(0, 0, 0, 1),
+        };
+        card.SetResourceReference(Border.BorderBrushProperty, "Line");
+        return card;
     }
 
     // ---------- Busy state ----------

@@ -159,6 +159,7 @@ public class UpdateService
             var prefix = $"({i + 1} of {updates.Count}) ";
             try
             {
+                var startedUtc = DateTime.UtcNow;
                 dynamic com = update.Com!;
                 if (!(bool)com.EulaAccepted) com.AcceptEula();
 
@@ -189,6 +190,7 @@ public class UpdateService
                 if (installCode == ResultSucceeded || installCode == ResultSucceededWithErrors)
                 {
                     succeeded++;
+                    DriverHistory.RecordAppInstall(update, startedUtc, DateTime.UtcNow);
                     update.State = (bool)install.RebootRequired ? "Installed – restart needed" : "Installed";
                     update.IsSelected = false;
                 }

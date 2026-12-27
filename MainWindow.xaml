@@ -102,11 +102,18 @@
                         <ColumnDefinition Width="2*" MinWidth="320"/>
                     </Grid.ColumnDefinitions>
                     <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
                         <RowDefinition Height="*"/>
                         <RowDefinition Height="Auto"/>
                     </Grid.RowDefinitions>
 
-                    <Grid Grid.Row="0" Grid.Column="0">
+                    <StackPanel Grid.Row="0" Grid.ColumnSpan="3" Orientation="Horizontal" Margin="0,0,0,10">
+                        <CheckBox x:Name="HideWindowsUpdate" Content="Hide updates from Windows Update"
+                                  VerticalAlignment="Center"
+                                  Checked="UpdatesFilter_Changed" Unchecked="UpdatesFilter_Changed"/>
+                    </StackPanel>
+
+                    <Grid Grid.Row="1" Grid.Column="0">
                         <DataGrid x:Name="UpdatesGrid" SelectionChanged="UpdatesGrid_SelectionChanged">
                             <DataGrid.Columns>
                                 <DataGridTemplateColumn Width="40" CanUserResize="False">
@@ -132,7 +139,7 @@
                     </Grid>
 
                     <!-- Details / release notes -->
-                    <Border Grid.Row="0" Grid.Column="2" Background="{DynamicResource Surface}" BorderBrush="{DynamicResource Line}"
+                    <Border Grid.Row="1" Grid.Column="2" Background="{DynamicResource Surface}" BorderBrush="{DynamicResource Line}"
                             BorderThickness="1" CornerRadius="6">
                         <ScrollViewer VerticalScrollBarVisibility="Auto">
                             <StackPanel Margin="18,16">
@@ -150,7 +157,7 @@
                         </ScrollViewer>
                     </Border>
 
-                    <DockPanel Grid.Row="1" Grid.ColumnSpan="3" Margin="0,12,0,0" x:Name="InstallBar">
+                    <DockPanel Grid.Row="2" Grid.ColumnSpan="3" Margin="0,12,0,0" x:Name="InstallBar">
                         <Button DockPanel.Dock="Right" Content="Download &amp; install selected"
                                 Style="{StaticResource PrimaryButton}" Click="Install_Click"/>
                         <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
@@ -162,6 +169,62 @@
                                       Margin="20,0,0,0" Content="Create a system restore point first"/>
                         </StackPanel>
                     </DockPanel>
+                </Grid>
+            </TabItem>
+
+            <!-- Driver update history -->
+            <TabItem x:Name="HistoryTab" Header="Update history" Padding="16,7">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="3*"/>
+                        <ColumnDefinition Width="12"/>
+                        <ColumnDefinition Width="2*" MinWidth="320"/>
+                    </Grid.ColumnDefinitions>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                    </Grid.RowDefinitions>
+
+                    <StackPanel Grid.Row="0" Grid.ColumnSpan="3" Orientation="Horizontal" Margin="0,0,0,10">
+                        <CheckBox x:Name="HistoryShowAll" VerticalAlignment="Center"
+                                  Content="Also show drivers that were installed but not updated since"
+                                  Checked="HistoryFilter_Changed" Unchecked="HistoryFilter_Changed"/>
+                        <TextBlock x:Name="HistoryRangeText" VerticalAlignment="Center" Margin="20,0,0,0"
+                                   Foreground="{DynamicResource Muted}"/>
+                    </StackPanel>
+
+                    <Grid Grid.Row="1" Grid.Column="0">
+                        <DataGrid x:Name="HistoryGrid" SelectionChanged="HistoryGrid_SelectionChanged">
+                            <DataGrid.Columns>
+                                <DataGridTextColumn x:Name="HistoryDeviceColumn" Header="Device" Binding="{Binding DeviceName}" Width="3*"/>
+                                <DataGridTextColumn Header="Category" Binding="{Binding Category}" Width="1.4*"/>
+                                <DataGridTextColumn Header="Driver package" Binding="{Binding Package}" Width="1.3*"/>
+                                <DataGridTextColumn Header="Current version" Binding="{Binding CurrentVersion}" Width="125"/>
+                                <DataGridTextColumn Header="Updates" Binding="{Binding UpdateCount}" Width="72"/>
+                                <DataGridTextColumn Header="Last changed" Binding="{Binding LastChangeText}" Width="125"/>
+                            </DataGrid.Columns>
+                        </DataGrid>
+                        <TextBlock x:Name="HistoryEmptyText" TextWrapping="Wrap" TextAlignment="Center"
+                                   HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="440"
+                                   Foreground="{DynamicResource Muted}" FontSize="14"
+                                   Text="Reading driver update history…"/>
+                    </Grid>
+
+                    <Border Grid.Row="1" Grid.Column="2" Background="{DynamicResource Surface}"
+                            BorderBrush="{DynamicResource Line}" BorderThickness="1" CornerRadius="6">
+                        <ScrollViewer VerticalScrollBarVisibility="Auto">
+                            <StackPanel Margin="18,16">
+                                <TextBlock Text="UPDATE HISTORY" FontSize="11" FontWeight="SemiBold"
+                                           Foreground="{DynamicResource Muted}"/>
+                                <TextBlock x:Name="HistoryTitle" FontSize="16" FontWeight="SemiBold"
+                                           Foreground="{DynamicResource Ink}" TextWrapping="Wrap" Margin="0,6,0,0"
+                                           Text="Select a driver to see its update history."/>
+                                <TextBlock x:Name="HistorySubtitle" TextWrapping="Wrap" Margin="0,6,0,0"
+                                           Foreground="{DynamicResource Muted}"/>
+                                <StackPanel x:Name="HistorySteps" Margin="0,14,0,0"/>
+                            </StackPanel>
+                        </ScrollViewer>
+                    </Border>
                 </Grid>
             </TabItem>
         </TabControl>

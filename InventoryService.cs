@@ -274,7 +274,7 @@ public static class InventoryService
     private static string Str(ManagementBaseObject mo, string property) =>
         (mo[property] as string)?.Trim() ?? "";
 
-    private static string FriendlyClass(string deviceClass)
+    internal static string FriendlyClass(string deviceClass)
     {
         if (deviceClass.Length == 0) return "Other devices";
         if (ClassNames.TryGetValue(deviceClass, out var friendly)) return friendly;
