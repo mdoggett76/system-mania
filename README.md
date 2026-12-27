@@ -1,0 +1,44 @@
+# System Mania
+
+A Windows desktop app that inventories the drivers and firmware on your PC, shows the installed
+version of each, and finds, explains and installs available updates.
+
+## What it does
+
+- **Inventory** – lists every driver and firmware component (UEFI firmware, BIOS, NVMe/SATA drive
+  firmware) with its current version, date and provider.
+- **Scan for updates** – checks Windows Update (including optional drivers) and LVFS, the open
+  service where PC and drive makers publish their own firmware.
+- **Release notes** – shows the description, details and links for each update.
+- **Install** – downloads and installs the Windows Update items you tick, optionally creating a
+  system restore point first. Manufacturer firmware packages are downloaded and checksum-verified
+  for you to apply with the maker's tool.
+- **Self-updating** – on start-up the splash screen checks this repository's releases and installs
+  a newer version of System Mania automatically.
+
+## Install
+
+Download `SystemMania-win-Setup.exe` from the
+[latest release](https://github.com/mdoggett76/system-mania/releases/latest) and run it.
+It installs for the current user, with no administrator rights needed. The installer is not
+code-signed, so Windows SmartScreen may ask you to confirm.
+
+Requires Windows 10 or 11 (64-bit). Administrator rights are requested only when you choose to
+install driver updates.
+
+## Build
+
+Requires the .NET 10 SDK.
+
+```powershell
+dotnet build -c Release          # build
+.\build-installer.ps1            # build the installer into .\Releases
+```
+
+## Releasing a new version
+
+1. Raise `<Version>` in `SystemMania.csproj`.
+2. Run `.\build-installer.ps1`.
+3. Create a GitHub release tagged `v<version>` and attach every file from `.\Releases`.
+
+Installed copies pick the new version up the next time they start.
