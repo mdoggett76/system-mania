@@ -35,12 +35,35 @@ public class DiskInfo
     public long? PowerOnHours { get; set; }
     public long? ReadErrors { get; set; }
     public long? WriteErrors { get; set; }
+    public long? MediaErrors { get; set; }
+    /// <summary>In an enclosure or dock outside the PC, as Windows sees it.</summary>
+    public bool IsExternal { get; set; }
+    /// <summary>PCI Express generation and lanes of the drive's link, when Windows reports them (0 = unknown).</summary>
+    public int LinkGeneration { get; set; }
+    public int LinkLanes { get; set; }
+    public string ConnectionText =>
+        (Bus == "USB" ? "External, by USB"
+            : IsExternal ? "External enclosure (Thunderbolt or USB4)"
+            : "Inside the PC") +
+        (LinkGeneration > 0 ? $"  ·  PCI Express {LinkGeneration}.0, {LinkLanes} lane{(LinkLanes == 1 ? "" : "s")}" : "");
+    public int? SparePercent { get; set; }
+    public double? DataWrittenTB { get; set; }
     public List<VolumeInfo> Volumes { get; } = new();
 
     /// <summary>Identifies the same drive across runs.</summary>
     public string Key => Serial.Length > 0 ? Serial : Model;
-    public string Name => $"Disk {Number}  –  {Model}";
-    public string TypeText => string.Join(" ", new[] { Bus, Media }.Where(t => t.Length > 0));
+    /// <summary>Drive letters first, since that is how the drive is known: "C:  –  Model  (Disk 1)".</summary>
+    public string Name => (Volumes.Count > 0 ? VolumesText + "  –  " : "") + $"{Model}  (Disk {Number})";
+    /// <summary>Sorts by drive letter, with disks that have none last.</summary>
+    public string VolumeOrder => Volumes.Count > 0 ? Volumes[0].Letter : "~" + Number.ToString("000");
+    /// <summary>The kind of drive, for judging whether its measured speed is what such a drive should give.</summary>
+    public string SpeedClass =>
+        Media == "hard disk" ? (Bus == "USB" ? "USB hard disk" : "Hard disk")
+        : Bus == "NVMe" ? (IsExternal ? Disks.ExternalNvme : "NVMe SSD")
+        : Bus == "USB" ? "USB SSD"
+        : "SATA SSD";
+    public string TypeText => string.Join(" ", new[] { Bus, Media }.Where(t => t.Length > 0)) +
+                              (IsExternal && Bus != "USB" ? " (external)" : "");
     public string SizeText => Disks.FormatSize(Size);
     public string VolumesText => Volumes.Count == 0 ? "–" : string.Join("  ", Volumes.Select(v => v.Letter));
     public string TemperatureText => TemperatureC is int t ? $"{t} °C" : "–";
@@ -56,7 +79,11 @@ public class DiskTestResult
     public string DiskKey { get; set; } = "";
     public string Model { get; set; } = "";
     public string Volume { get; set; } = "";
+    /// <summary>The disk's <see cref="DiskInfo.SpeedClass"/> when it was tested.</summary>
+    public string DiskType { get; set; } = "";
     public int TestSizeMB { get; set; }
+    /// <summary>Which version of the test produced this (see <see cref="Disks.CurrentMethod"/>).</summary>
+    public int Method { get; set; } = 1;
     public double SeqReadMBps { get; set; }
     public double SeqWriteMBps { get; set; }
     public double RandReadMBps { get; set; }
@@ -149,9 +176,151 @@ public static class Disks
             disk.Volumes.Add(volume);
         }
 
+        // How each disk is attached: inside the PC or in an enclosure, and on what kind of link.
+        foreach (var mo in Query(@"\\.\root\cimv2", "SELECT Index, PNPDeviceID FROM Win32_DiskDrive"))
+        {
+            var disk = disks.FirstOrDefault(d => d.Number == (Int(mo, "Index") ?? -1));
+            var id = Str(mo, "PNPDeviceID");
+            if (disk == null || id.Length == 0) continue;
+            (disk.IsExternal, disk.LinkGeneration, disk.LinkLanes) = DeviceTree.Connection(id);
+        }
+
+        // Temperature and wear straight from each drive: works without administrator rights, and
+        // for drives where Windows' own counters above are empty.
+        foreach (var disk in disks) ReadDriveHealth(disk);
+
         foreach (var disk in disks.Where(d => d.Firmware == "0")) disk.Firmware = ""; // USB bridges report nothing useful
         foreach (var disk in disks) disk.Volumes.Sort((a, b) => string.CompareOrdinal(a.Letter, b.Letter));
-        return disks.OrderBy(d => d.Number).ToList();
+        return disks.OrderBy(d => d.VolumeOrder, StringComparer.OrdinalIgnoreCase).ToList();
+    }
+
+    // ---------- Temperature and wear, asked of the drive itself ----------
+
+    private const uint IoctlStorageQueryProperty = 0x2D1400;
+
+    private static void ReadDriveHealth(DiskInfo disk)
+    {
+        try
+        {
+            // No access rights are requested: asking a drive about itself needs none.
+            using var handle = CreateFile($@"\\.\PhysicalDrive{disk.Number}", 0, 3, IntPtr.Zero, 3, 0, IntPtr.Zero);
+            if (handle.IsInvalid) return;
+
+            // The drive's temperature sensor (property 52). Not every drive or USB adapter answers.
+            var query = new byte[12];
+            BitConverter.GetBytes(52).CopyTo(query, 0);
+            var answer = new byte[512];
+            if (DeviceIoControl(handle, IoctlStorageQueryProperty, query, query.Length, answer, answer.Length, out _, IntPtr.Zero) &&
+                BitConverter.ToUInt16(answer, 12) > 0)
+            {
+                int celsius = BitConverter.ToInt16(answer, 26);
+                if (celsius is > 0 and < 150) disk.TemperatureC = celsius;
+            }
+
+            // NVMe drives also give their health log (log page 2): wear, running hours, data written.
+            const int header = 8, protocol = 40, log = 512;
+            var buffer = new byte[header + protocol + log];
+            BitConverter.GetBytes(50).CopyTo(buffer, 0);        // protocol-specific property
+            BitConverter.GetBytes(3).CopyTo(buffer, 8);         // NVMe
+            BitConverter.GetBytes(2).CopyTo(buffer, 12);        // a log page
+            BitConverter.GetBytes(2).CopyTo(buffer, 16);        // number 2: SMART / health
+            BitConverter.GetBytes(protocol).CopyTo(buffer, 24); // where the log goes
+            BitConverter.GetBytes(log).CopyTo(buffer, 28);
+            if (!DeviceIoControl(handle, IoctlStorageQueryProperty, buffer, buffer.Length, buffer, buffer.Length, out _, IntPtr.Zero))
+                return;
+
+            int at = header + protocol;
+            int kelvin = BitConverter.ToUInt16(buffer, at + 1);
+            if (disk.TemperatureC == null && kelvin is > 273 and < 423) disk.TemperatureC = kelvin - 273;
+            disk.SparePercent = buffer[at + 3];
+            disk.WearPercent = buffer[at + 5];
+            disk.DataWrittenTB = BitConverter.ToUInt64(buffer, at + 48) * 512000.0 / 1e12; // units of 1000 × 512 bytes
+            disk.PowerOnHours = (long)Math.Min(BitConverter.ToUInt64(buffer, at + 128), long.MaxValue);
+            disk.MediaErrors = (long)Math.Min(BitConverter.ToUInt64(buffer, at + 160), long.MaxValue);
+        }
+        catch (Exception)
+        {
+            // Health details are a bonus; the disk is still listed without them.
+        }
+    }
+
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    private static extern SafeFileHandle CreateFile(string name, uint access, uint share, IntPtr security,
+        uint disposition, uint flags, IntPtr template);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool DeviceIoControl(SafeFileHandle handle, uint code, byte[] input, int inputSize,
+        byte[] output, int outputSize, out int returned, IntPtr overlapped);
+
+    // ---------- What a drive of each kind should manage ----------
+
+    /// <summary>
+    /// The least a healthy drive of each kind normally reaches in this test, in MB/s: sequential
+    /// read, sequential write, random 4K read, random 4K write. These are deliberately modest
+    /// rules of thumb, not manufacturers' figures: a result under one is worth a look.
+    /// </summary>
+    private static readonly Dictionary<string, double[]> ExpectedAtLeast = new()
+    {
+        ["NVMe SSD"] = new[] { 1500, 1000, 30, 40.0 },
+        ["SATA SSD"] = new[] { 350, 300, 20, 30.0 },
+        [ExternalNvme] = new[] { 900, 800, 20, 10.0 },
+        ["USB SSD"] = new[] { 200, 150, 10, 10.0 },
+        ["Hard disk"] = new[] { 80, 80, 0.3, 0.5 },
+        ["USB hard disk"] = new[] { 60, 60, 0.2, 0.3 },
+    };
+
+    public const string ExternalNvme = "External NVMe SSD";
+
+    /// <summary>The expected minimum for one measurement (0–3 as listed above), or null for an unknown kind of drive.</summary>
+    public static double? Expected(string diskType, int metric) =>
+        ExpectedAtLeast.TryGetValue(diskType, out var values) ? values[metric] : null;
+
+    /// <summary>
+    /// The most an external connection lets through, in MB/s, whatever the drive inside could do:
+    /// Thunderbolt and USB4 enclosures top out near 2,800; the fastest common USB ports near 1,000.
+    /// </summary>
+    private static (double Limit, string Name)? ConnectionLimit(string diskType) => diskType switch
+    {
+        ExternalNvme => (2800, "Thunderbolt/USB4"),
+        "USB SSD" or "USB hard disk" => (1000, "USB"),
+        _ => null,
+    };
+
+    /// <summary>How a measurement compares with what this drive should give.</summary>
+    public record Verdict(bool Ok, string Text);
+
+    /// <param name="metric">0 sequential read, 1 sequential write, 2 random 4K read, 3 random 4K write.</param>
+    public static Verdict? Judge(DiskTestResult result, int metric, double value)
+    {
+        static string Speed(double v) => v >= 10 ? v.ToString("N0") : v.ToString("0.#");
+        static string Article(string type) =>
+            type.StartsWith("External") ? "an e" + type[1..] : (type.StartsWith("NVMe") ? "an " : "a ") + type;
+        static string Under(double ratio, double of) => ratio >= of * 0.73 ? "a little under" : "well under";
+
+        // Sequential speeds are judged against the model's own rating, when it is known.
+        // (Makers do not publish a comparable figure for one-at-a-time random access.)
+        var rating = metric <= 1 ? DriveRatings.For(result.Model, result.DiskKey) : null;
+        if (rating != null)
+        {
+            const double inLine = 0.75;
+            double rated = metric == 0 ? rating.Read : rating.Write;
+            var limit = ConnectionLimit(result.DiskType);
+            if (limit is var (cap, connection) && rated > cap)
+            {
+                return value >= cap * inLine
+                    ? new Verdict(true, $"✓  normal over {connection} (rated {Speed(rated)} MB/s inside a PC)")
+                    : new Verdict(false, $"▼  {Under(value / cap, inLine)} the {Speed(cap)} MB/s {connection} allows");
+            }
+            return value >= rated * inLine
+                ? new Verdict(true, $"✓  in line with its rated {Speed(rated)} MB/s")
+                : new Verdict(false, $"▼  {Under(value / rated, inLine)} its rated {Speed(rated)} MB/s");
+        }
+
+        if (Expected(result.DiskType, metric) is not double floor) return null;
+        return value >= floor
+            ? new Verdict(true, $"✓  as expected for {Article(result.DiskType)}")
+            : new Verdict(false, $"▼  {(value >= floor * 0.7 ? "a little under" : "well under")} the {Speed(floor)} MB/s expected of {Article(result.DiskType)}");
     }
 
     private static string BusName(int? type) => type switch
@@ -187,6 +356,17 @@ public static class Disks
     private const FileOptions NoBuffering = (FileOptions)0x20000000; // straight to the drive, not Windows' cache
     private const int Sector = 4096;
     private const int Block = 1 << 20;
+    private const int QueueDepth = 8;
+    /// <summary>Raised when the test changes in a way that makes older results not comparable.</summary>
+    public const int CurrentMethod = 2;
+
+    /// <summary>Memory whose start lies on a sector boundary, as unbuffered access requires.</summary>
+    private static Memory<byte> AlignedBuffer(int size)
+    {
+        var raw = GC.AllocateUninitializedArray<byte>(size + Sector, pinned: true);
+        int offset = (int)((Sector - Marshal.UnsafeAddrOfPinnedArrayElement(raw, 0).ToInt64() % Sector) % Sector);
+        return new Memory<byte>(raw, offset, size);
+    }
 
     /// <summary>
     /// Measures a drive by writing and reading back a temporary file on one of its volumes,
@@ -197,43 +377,71 @@ public static class Disks
     {
         var volume = disk.Volumes.Where(v => v.Free > 2L << 30).OrderByDescending(v => v.Free).FirstOrDefault()
             ?? throw new InvalidOperationException("This disk has no volume with a drive letter and 2 GB of free space.");
-        long size = volume.Free > 8L << 30 ? 1L << 30 : 256L << 20;
+        // Fast drives need a bigger file, or the measurement is over in a fraction of a second.
+        long wanted = disk.SpeedClass == "NVMe SSD" ? 4L << 30 : 1L << 30;
+        long size = volume.Free > wanted * 4 ? wanted : volume.Free > 8L << 30 ? 1L << 30 : 256L << 20;
         string folder = TestFolder(volume.Letter);
         string path = Path.Combine(folder, "SystemMania-speedtest.tmp");
 
-        // A pinned buffer whose start lies on a sector boundary, as unbuffered access requires.
-        var raw = GC.AllocateUninitializedArray<byte>(Block + Sector, pinned: true);
-        int offset = (int)((Sector - Marshal.UnsafeAddrOfPinnedArrayElement(raw, 0).ToInt64() % Sector) % Sector);
-        var buffer = new Memory<byte>(raw, offset, Block);
+        var buffer = AlignedBuffer(Block);
         Random.Shared.NextBytes(buffer.Span); // random, so a compressing drive gains nothing
 
         var result = new DiskTestResult
         {
             WhenUtc = DateTime.UtcNow, DiskKey = disk.Key, Model = disk.Model, Volume = volume.Letter,
+            DiskType = disk.SpeedClass, Method = CurrentMethod,
             TestSizeMB = (int)(size >> 20),
         };
         try
         {
-            using var file = File.OpenHandle(path, FileMode.Create, FileAccess.ReadWrite, FileShare.None,
-                FileOptions.WriteThrough | NoBuffering | FileOptions.DeleteOnClose, preallocationSize: size);
             var clock = Stopwatch.StartNew();
 
-            for (long at = 0; at < size; at += Block)
+            // Sequential: 1 MB blocks with eight requests in flight at once, which is how
+            // manufacturers measure the speeds they print on the box.
+            using (var stream = File.OpenHandle(path, FileMode.Create, FileAccess.ReadWrite, FileShare.None,
+                       NoBuffering | FileOptions.Asynchronous, preallocationSize: size))
             {
-                cancel.ThrowIfCancellationRequested();
-                RandomAccess.Write(file, buffer.Span, at);
-                progress.Report(("Sequential write", (double)at / size));
-            }
-            result.SeqWriteMBps = size / 1e6 / clock.Elapsed.TotalSeconds;
+                var buffers = Enumerable.Range(0, QueueDepth).Select(_ =>
+                {
+                    var b = AlignedBuffer(Block);
+                    buffer.CopyTo(b);
+                    return b;
+                }).ToArray();
 
-            clock.Restart();
-            for (long at = 0; at < size; at += Block)
-            {
-                cancel.ThrowIfCancellationRequested();
-                RandomAccess.Read(file, buffer.Span, at);
-                progress.Report(("Sequential read", (double)at / size));
+                double Sequential(string stage, bool write)
+                {
+                    long next = 0, done = 0;
+                    clock.Restart();
+                    var workers = buffers.Select(async b =>
+                    {
+                        while (true)
+                        {
+                            long at = Interlocked.Add(ref next, Block) - Block;
+                            if (at >= size) break;
+                            cancel.ThrowIfCancellationRequested();
+                            if (write) await RandomAccess.WriteAsync(stream, b, at, cancel);
+                            else await RandomAccess.ReadAsync(stream, b, at, cancel);
+                            progress.Report((stage, (double)Interlocked.Add(ref done, Block) / size));
+                        }
+                    }).ToArray();
+                    try { Task.WaitAll(workers); }
+                    catch (AggregateException ex) when (ex.InnerExceptions.All(e => e is OperationCanceledException))
+                    {
+                        throw new OperationCanceledException(cancel);
+                    }
+                    return size / 1e6 / clock.Elapsed.TotalSeconds;
+                }
+
+                // The first pass only creates the file: Windows does extra bookkeeping the first time
+                // each part of a new file is written, which would make the drive look slower than it is.
+                Sequential("Preparing the test file", write: true);
+                result.SeqWriteMBps = Sequential("Sequential write", write: true);
+                result.SeqReadMBps = Sequential("Sequential read", write: false);
             }
-            result.SeqReadMBps = size / 1e6 / clock.Elapsed.TotalSeconds;
+
+            // Random 4K: one request at a time, which is what starting programs feels like.
+            using var file = File.OpenHandle(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None,
+                FileOptions.WriteThrough | NoBuffering | FileOptions.DeleteOnClose);
 
             long places = size / Sector;
             var random = new Random(12345);
@@ -284,12 +492,14 @@ public static class Disks
     private static string StorePath => Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "SystemManiaData", "disk-tests.json");
 
+    /// <summary>Saved results from the current version of the test; older ones cannot be compared with them.</summary>
     public static List<DiskTestResult> LoadResults()
     {
         try
         {
             if (File.Exists(StorePath))
-                return JsonSerializer.Deserialize<List<DiskTestResult>>(File.ReadAllText(StorePath)) ?? new();
+                return (JsonSerializer.Deserialize<List<DiskTestResult>>(File.ReadAllText(StorePath)) ?? new())
+                    .Where(r => r.Method == CurrentMethod).ToList();
         }
         catch (Exception) { }
         return new();

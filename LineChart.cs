@@ -30,6 +30,8 @@ public class LineChart : FrameworkElement
     /// <summary>Start the scale at zero (rates) or fit it around the values (scores over time).</summary>
     public bool ZeroBased { get; set; } = true;
     public double? FixedMax { get; set; }
+    /// <summary>The scale never zooms in further than this, so an idle line does not fill the chart with noise.</summary>
+    public double SmallestTop { get; set; } = 1e-9;
     public bool ShowDots { get; set; }
     public bool Fill { get; set; }
     public string Unit { get; set; } = "";
@@ -63,7 +65,7 @@ public class LineChart : FrameworkElement
             min = Math.Max(0, min - pad);
             max += pad;
         }
-        else max = FixedMax ?? Nice(Math.Max(max, 1e-9) * 1.15);
+        else max = FixedMax ?? Math.Max(Nice(Math.Max(max, 1e-9) * 1.15), SmallestTop);
         if (max <= min) max = min + 1;
 
         for (int i = 0; i <= 2; i++)
