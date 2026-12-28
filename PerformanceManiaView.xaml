@@ -1,0 +1,199 @@
+<UserControl x:Class="SystemMania.PerformanceManiaView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             Foreground="{DynamicResource Ink}">
+    <DockPanel>
+        <!-- Shown when Windows was not allowed to give System Mania administrator rights -->
+        <Border x:Name="AdminBanner" DockPanel.Dock="Top" Style="{StaticResource Card}" Padding="14,9" Margin="0,0,0,10"
+                Visibility="Collapsed">
+            <DockPanel>
+                <Button DockPanel.Dock="Right" Content="Restart as administrator" Style="{StaticResource FlatButton}"
+                        Padding="12,5" Margin="12,0,0,0" Click="RestartAsAdmin_Click"/>
+                <TextBlock Foreground="{DynamicResource Warn}" TextWrapping="Wrap" VerticalAlignment="Center"
+                           Text="System Mania is running without administrator rights. You can look at everything here, but changes to services, to programs that start for every user and to system-wide registry entries will be refused."/>
+            </DockPanel>
+        </Border>
+
+        <TabControl x:Name="Tabs" Background="Transparent" BorderThickness="0" Padding="0,10,0,0"
+                    SelectionChanged="Tabs_SelectionChanged">
+
+            <!-- 1. What starts with Windows -->
+            <TabItem x:Name="StartupTab" Header="Startup" Padding="16,7">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                    </Grid.RowDefinitions>
+                    <Border Style="{StaticResource Card}" Padding="14,10">
+                        <DockPanel>
+                            <Button x:Name="DelayButton" DockPanel.Dock="Right" Content="Remove the delay"
+                                    Style="{StaticResource PrimaryButton}" Margin="14,0,0,0" VerticalAlignment="Center"
+                                    Click="RemoveDelay_Click"/>
+                            <StackPanel>
+                                <TextBlock x:Name="DelayTitle" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                                <TextBlock x:Name="DelayText" Foreground="{DynamicResource Muted}" TextWrapping="Wrap" Margin="0,3,0,0"/>
+                            </StackPanel>
+                        </DockPanel>
+                    </Border>
+                    <DockPanel Grid.Row="1" Margin="0,10,0,10">
+                        <Button DockPanel.Dock="Right" Content="Refresh" Style="{StaticResource FlatButton}" Padding="14,6"
+                                Click="RefreshStartup_Click"/>
+                        <TextBlock x:Name="StartupNote" Foreground="{DynamicResource Muted}" VerticalAlignment="Center"
+                                   TextWrapping="Wrap" Text="Looking at what starts with Windows…"/>
+                    </DockPanel>
+                    <Grid Grid.Row="2">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="3*" MinWidth="380"/>
+                            <ColumnDefinition Width="12"/>
+                            <ColumnDefinition Width="2*" MinWidth="320"/>
+                        </Grid.ColumnDefinitions>
+                        <DataGrid x:Name="StartupGrid" SelectionChanged="StartupGrid_SelectionChanged">
+                            <DataGrid.Columns>
+                                <DataGridTextColumn Header="Name" Binding="{Binding Name}" Width="2*"/>
+                                <DataGridTextColumn Header="Type" Binding="{Binding Kind}" Width="110"/>
+                                <DataGridTextColumn Header="Now" Binding="{Binding Status}" Width="165"/>
+                                <DataGridTextColumn Header="Advice" Binding="{Binding AdviceText}" Width="105"/>
+                            </DataGrid.Columns>
+                        </DataGrid>
+                        <Border Grid.Column="2" Style="{StaticResource Card}">
+                            <ScrollViewer VerticalScrollBarVisibility="Auto">
+                                <StackPanel x:Name="StartupDetail"/>
+                            </ScrollViewer>
+                        </Border>
+                    </Grid>
+                </Grid>
+            </TabItem>
+
+            <!-- 2. Services running in the background -->
+            <TabItem x:Name="ServicesTab" Header="Background services" Padding="16,7">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                    </Grid.RowDefinitions>
+                    <DockPanel Margin="0,0,0,10">
+                        <Button DockPanel.Dock="Right" Content="Refresh" Style="{StaticResource FlatButton}" Padding="14,6"
+                                Click="RefreshServices_Click"/>
+                        <CheckBox x:Name="AllServices" DockPanel.Dock="Right" Content="Show every running service"
+                                  VerticalAlignment="Center" Margin="12,0,16,0" Click="RefreshServices_Click"/>
+                        <TextBlock x:Name="ServicesNote" Foreground="{DynamicResource Muted}" VerticalAlignment="Center"
+                                   TextWrapping="Wrap" Text="Looking at the services running in the background…"/>
+                    </DockPanel>
+                    <Grid Grid.Row="1">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="3*" MinWidth="380"/>
+                            <ColumnDefinition Width="12"/>
+                            <ColumnDefinition Width="2*" MinWidth="320"/>
+                        </Grid.ColumnDefinitions>
+                        <DataGrid x:Name="ServicesGrid" SelectionChanged="ServicesGrid_SelectionChanged">
+                            <DataGrid.Columns>
+                                <DataGridTextColumn Header="Service" Binding="{Binding Name}" Width="*"/>
+                                <DataGridTextColumn Header="Now" Binding="{Binding StateText}" Width="78"/>
+                                <DataGridTextColumn Header="Starts" Binding="{Binding StartText}" Width="150"/>
+                                <DataGridTextColumn Header="Advice" Binding="{Binding AdviceText}" Width="215"/>
+                            </DataGrid.Columns>
+                        </DataGrid>
+                        <Border Grid.Column="2" Style="{StaticResource Card}">
+                            <ScrollViewer VerticalScrollBarVisibility="Auto">
+                                <StackPanel x:Name="ServiceDetail"/>
+                            </ScrollViewer>
+                        </Border>
+                    </Grid>
+                </Grid>
+            </TabItem>
+
+            <!-- 3. Registry entries that point nowhere -->
+            <TabItem x:Name="RegistryTab" Header="Registry" Padding="16,7">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                        <RowDefinition Height="Auto"/>
+                    </Grid.RowDefinitions>
+                    <DockPanel Margin="0,0,0,10">
+                        <Button x:Name="RegistryScanButton" DockPanel.Dock="Left" Content="Check the registry"
+                                Style="{StaticResource PrimaryButton}" Click="ScanRegistry_Click"/>
+                        <Button x:Name="RegistryRemoveButton" DockPanel.Dock="Left" Content="Remove ticked entries"
+                                Style="{StaticResource FlatButton}" Margin="10,0,0,0" IsEnabled="False" Click="RemoveRegistry_Click"/>
+                        <TextBlock x:Name="RegistryNote" Foreground="{DynamicResource Muted}" VerticalAlignment="Center"
+                                   TextWrapping="Wrap" Margin="14,0,0,0"
+                                   Text="Looks for entries that point at programs or files no longer on this PC: startup entries, program paths, installed-apps entries, shared files and services."/>
+                    </DockPanel>
+                    <DataGrid x:Name="RegistryGrid" Grid.Row="1" SelectionChanged="RegistryGrid_SelectionChanged">
+                        <DataGrid.Columns>
+                            <DataGridTemplateColumn Header="" Width="40">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <CheckBox IsChecked="{Binding Selected, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                                  HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
+                            <DataGridTextColumn Header="Kind" Binding="{Binding Category}" Width="150"/>
+                            <DataGridTextColumn Header="Entry" Binding="{Binding Entry}" Width="*"/>
+                            <DataGridTextColumn Header="What is wrong" Binding="{Binding Problem}" Width="2.4*"/>
+                        </DataGrid.Columns>
+                    </DataGrid>
+                    <TextBlock x:Name="RegistryLocation" Grid.Row="2" Foreground="{DynamicResource Muted}" TextWrapping="Wrap"
+                               Margin="0,8,0,0"/>
+                </Grid>
+            </TabItem>
+
+            <!-- 4. Junk and temporary files -->
+            <TabItem x:Name="JunkTab" Header="Junk files" Padding="16,7">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                    </Grid.RowDefinitions>
+                    <DockPanel Margin="0,0,0,10">
+                        <Button x:Name="JunkScanButton" DockPanel.Dock="Left" Content="Measure again"
+                                Style="{StaticResource FlatButton}" Click="ScanJunk_Click"/>
+                        <Button x:Name="JunkDeleteButton" DockPanel.Dock="Left" Content="Delete ticked files"
+                                Style="{StaticResource PrimaryButton}" Margin="10,0,0,0" IsEnabled="False" Click="DeleteJunk_Click"/>
+                        <TextBlock x:Name="JunkNote" Foreground="{DynamicResource Muted}" VerticalAlignment="Center"
+                                   TextWrapping="Wrap" Margin="14,0,0,0" Text="Measuring junk and temporary files…"/>
+                    </DockPanel>
+                    <Border Grid.Row="1" Style="{StaticResource Card}">
+                        <ScrollViewer VerticalScrollBarVisibility="Auto">
+                            <StackPanel x:Name="JunkPanel"/>
+                        </ScrollViewer>
+                    </Border>
+                </Grid>
+            </TabItem>
+
+            <!-- Everything changed here, and the way back -->
+            <TabItem x:Name="HistoryTab" Header="Change history" Padding="16,7">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                    </Grid.RowDefinitions>
+                    <TextBlock x:Name="HistoryNote" Foreground="{DynamicResource Muted}" TextWrapping="Wrap" Margin="0,0,0,10"
+                               Text="Every change Performance Mania has made to this PC. Select one to see exactly what was changed, and to undo it."/>
+                    <Grid Grid.Row="1">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="3*" MinWidth="380"/>
+                            <ColumnDefinition Width="12"/>
+                            <ColumnDefinition Width="2*" MinWidth="320"/>
+                        </Grid.ColumnDefinitions>
+                        <DataGrid x:Name="HistoryGrid" SelectionChanged="HistoryGrid_SelectionChanged">
+                            <DataGrid.Columns>
+                                <DataGridTextColumn Header="When" Binding="{Binding WhenText}" Width="130"/>
+                                <DataGridTextColumn Header="Area" Binding="{Binding Area}" Width="140"/>
+                                <DataGridTextColumn Header="Change" Binding="{Binding Title}" Width="*"/>
+                                <DataGridTextColumn Header="State" Binding="{Binding StatusText}" Width="150"/>
+                            </DataGrid.Columns>
+                        </DataGrid>
+                        <Border Grid.Column="2" Style="{StaticResource Card}">
+                            <ScrollViewer VerticalScrollBarVisibility="Auto">
+                                <StackPanel x:Name="HistoryDetail"/>
+                            </ScrollViewer>
+                        </Border>
+                    </Grid>
+                </Grid>
+            </TabItem>
+        </TabControl>
+    </DockPanel>
+</UserControl>

@@ -41,6 +41,13 @@ public class DiskInfo
     /// <summary>PCI Express generation and lanes of the drive's link, when Windows reports them (0 = unknown).</summary>
     public int LinkGeneration { get; set; }
     public int LinkLanes { get; set; }
+    /// <summary>The connection in a few words, for lists.</summary>
+    public string ConnectionShort =>
+        Bus == "USB" ? "USB"
+        : IsExternal ? "Thunderbolt / USB4"
+        : Bus == "NVMe" ? "Internal (PCIe)"
+        : Bus.Length > 0 ? $"Internal ({Bus})"
+        : "Internal";
     public string ConnectionText =>
         (Bus == "USB" ? "External, by USB"
             : IsExternal ? "External enclosure (Thunderbolt or USB4)"
@@ -62,8 +69,7 @@ public class DiskInfo
         : Bus == "NVMe" ? (IsExternal ? Disks.ExternalNvme : "NVMe SSD")
         : Bus == "USB" ? "USB SSD"
         : "SATA SSD";
-    public string TypeText => string.Join(" ", new[] { Bus, Media }.Where(t => t.Length > 0)) +
-                              (IsExternal && Bus != "USB" ? " (external)" : "");
+    public string TypeText => string.Join(" ", new[] { Bus, Media }.Where(t => t.Length > 0));
     public string SizeText => Disks.FormatSize(Size);
     public string VolumesText => Volumes.Count == 0 ? "–" : string.Join("  ", Volumes.Select(v => v.Letter));
     public string TemperatureText => TemperatureC is int t ? $"{t} °C" : "–";

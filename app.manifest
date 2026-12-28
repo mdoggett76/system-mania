@@ -1,11 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <assembly manifestVersion="1.0" xmlns="urn:schemas-microsoft-com:asm.v1">
-  <assemblyIdentity version="0.8.0.0" name="SystemMania.app"/>
+  <assemblyIdentity version="0.10.0.0" name="SystemMania.app"/>
   <trustInfo xmlns="urn:schemas-microsoft-com:asm.v2">
     <security>
       <requestedPrivileges xmlns="urn:schemas-microsoft-com:asm.v3">
-        <!-- Runs as the normal user. System Mania relaunches itself elevated only when
-             the user chooses to install updates. -->
+        <!-- Starts as the normal user, then System Mania asks for administrator rights itself
+             (see Program.cs), so that starting it after an update still works. -->
         <requestedExecutionLevel level="asInvoker" uiAccess="false" />
       </requestedPrivileges>
     </security>

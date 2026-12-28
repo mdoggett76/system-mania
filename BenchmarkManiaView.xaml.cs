@@ -13,15 +13,38 @@ public partial class BenchmarkManiaView : UserControl
 {
     private record DriverChange(DateTime When, string Device, string From, string To);
 
-    private record Score(string Title, string Note, Color Color, Func<BenchmarkRun, double?> Value);
+    private record Score(string Title, string Note, Color Color, Func<BenchmarkRun, double?> Value,
+        Func<BenchmarkRun, Expectation?> Expected, string Part);
 
     private static readonly Score[] Scores =
     {
-        new("CPU – one core", "how fast a single task runs", LineChart.Blue, r => r.CpuSingle),
-        new("CPU – all cores", "heavy work spread over every core", LineChart.Purple, r => r.CpuMulti),
-        new("Memory", "copying, writing and looking things up", LineChart.Green, r => r.Memory),
-        new("GPU", "drawing a demanding 3D scene", LineChart.Orange, r => r.Gpu),
+        new("CPU – one core", "how fast a single task runs", LineChart.Blue, r => r.CpuSingle,
+            r => HardwareRatings.CpuSingle(r.Cpu), "processor"),
+        new("CPU – all cores", "heavy work spread over every core", LineChart.Purple, r => r.CpuMulti,
+            r => HardwareRatings.CpuMulti(r.Cpu), "processor"),
+        new("Memory", "copying, writing and looking things up", LineChart.Green, r => r.Memory,
+            _ => HardwareRatings.Memory(), "kind of memory"),
+        new("GPU", "drawing a demanding 3D scene", LineChart.Orange, r => r.Gpu,
+            r => HardwareRatings.Gpu(r.GpuName), "graphics card"),
     };
+
+    /// <summary>Whether a run's score is what the PC's own parts should give, as a line of text.</summary>
+    private static TextBlock VerdictLine(Score score, BenchmarkRun run, double value)
+    {
+        var block = new TextBlock { TextWrapping = TextWrapping.Wrap, FontSize = 12 };
+        if (score.Expected(run) is { } expected)
+        {
+            var verdict = HardwareRatings.Judge(expected, value);
+            block.Text = verdict.Text + (!verdict.Ok && run.OnBattery ? "  –  this run was on battery" : "");
+            block.SetResourceReference(ForegroundProperty, verdict.Ok ? "Good" : "Warn");
+        }
+        else
+        {
+            block.Text = $"No expected score for this {score.Part} yet";
+            block.SetResourceReference(ForegroundProperty, "Muted");
+        }
+        return block;
+    }
 
     /// <summary>Run-to-run differences smaller than this are normal and not called a change.</summary>
     private const double Noise = 0.05;
@@ -43,6 +66,8 @@ public partial class BenchmarkManiaView : UserControl
             if (adapters.Count > 0) GpuChoice.SelectedIndex = 0;
             else { GpuCheck.IsChecked = false; GpuCheck.IsEnabled = GpuChoice.IsEnabled = false; }
             await ReloadAsync();
+            // A newer list of expected scores, if the project has published one.
+            if (await HardwareRatings.RefreshAsync()) await ReloadAsync(RunsGrid.SelectedItem as BenchmarkRun);
         };
     }
 
@@ -61,6 +86,7 @@ public partial class BenchmarkManiaView : UserControl
                         .Select(s => new DriverChange(s.When, item.DeviceName, s.PreviousVersion, s.Version)));
             }
             catch (Exception) { }
+            HardwareRatings.Memory(); // reads what memory is fitted, once, off the screen's thread
             return (Benchmarks.LoadRuns(), changes.OrderBy(c => c.When).ToList());
         });
 
@@ -74,6 +100,59 @@ public partial class BenchmarkManiaView : UserControl
             : _runs.LastOrDefault();
         if (RunsGrid.SelectedItem == null) ShowDetails(null);
         BuildCards();
+        BuildHistoryGraph();
+    }
+
+    // ---------- Run history as a graph ----------
+
+    private void HistoryView_Changed(object sender, RoutedEventArgs e)
+    {
+        if (HistoryGraph == null || RunsGrid == null) return; // still being built
+        bool graph = HistoryAsGraph.IsChecked == true;
+        HistoryGraph.Visibility = graph ? Visibility.Visible : Visibility.Collapsed;
+        RunsGrid.Visibility = graph ? Visibility.Collapsed : Visibility.Visible;
+        RunsEmpty.Visibility = !graph && _runs.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    /// <summary>
+    /// All four scores on one chart. They are on very different scales, so each is drawn as a
+    /// percentage of its own first run: 100% is where it started.
+    /// </summary>
+    private void BuildHistoryGraph()
+    {
+        HistoryChart.Series.Clear();
+        HistoryChart.Markers.Clear();
+        HistoryLegend.Inlines.Clear();
+        HistoryChart.Capacity = _runs.Count;
+        HistoryChart.XStart = _runs.Count > 0 ? _runs[0].When.ToString("d MMM yyyy") : "";
+        HistoryChart.XEnd = _runs.Count > 0 ? _runs[^1].When.ToString("d MMM yyyy") : "";
+
+        foreach (var score in Scores)
+        {
+            var series = new ChartSeries { Name = score.Title, Color = score.Color, X = new List<double>() };
+            double? first = null;
+            for (int i = 0; i < _runs.Count; i++)
+            {
+                if (score.Value(_runs[i]) is not double value || value <= 0) continue;
+                first ??= value;
+                series.X.Add(i);
+                series.Values.Add(value / first.Value * 100);
+            }
+            if (series.Values.Count == 0) continue;
+            HistoryChart.Series.Add(series);
+            HistoryLegend.Inlines.Add(new Run("●  ") { Foreground = new SolidColorBrush(score.Color) });
+            HistoryLegend.Inlines.Add(new Run(score.Title + "      "));
+        }
+        for (int i = 1; i < _runs.Count; i++)
+            if (DriversChangedBetween(_runs[i - 1], _runs[i]).Count > 0) HistoryChart.Markers.Add(i);
+
+        HistoryNote.Text = _runs.Count == 0
+            ? "No benchmark has been run yet."
+            : "Each line shows a score as a percentage of its first run, so all can be compared on one scale: " +
+              "above 100% is faster than at the start, below is slower." +
+              (_runs.Count == 1 ? "  With one run so far there is only a starting point; run again later to see a line." : "") +
+              (HistoryChart.Markers.Count > 0 ? "  Dashed lines mark runs made after driver updates." : "");
+        HistoryChart.Refresh();
     }
 
     private List<DriverChange> DriversChangedBetween(BenchmarkRun before, BenchmarkRun after) =>
@@ -140,6 +219,11 @@ public partial class BenchmarkManiaView : UserControl
                         figures.Inlines.Add(Change(score.Value(runs[0])!.Value, latest, "vs first run"));
                     }
                 }
+
+                var verdict = VerdictLine(score, runs[^1], latest);
+                verdict.Margin = new Thickness(0, 0, 0, 6);
+                DockPanel.SetDock(verdict, Dock.Top);
+                panel.Children.Add(verdict);
 
                 var chart = new LineChart { ZeroBased = false, ShowDots = true, MinHeight = 60 };
                 var series = new ChartSeries { Name = score.Title, Color = score.Color };
@@ -215,7 +299,16 @@ public partial class BenchmarkManiaView : UserControl
                 line.Inlines.Add(new Run("     "));
                 line.Inlines.Add(Change(score.Value(earlier)!.Value, value, "since the run before"));
             }
+            var verdict = VerdictLine(score, run, value);
+            verdict.Margin = new Thickness(14, 0, 0, 8);
+            DetailPanel.Children.Add(verdict);
         }
+        var basis = new TextBlock { TextWrapping = TextWrapping.Wrap, FontSize = 12, Margin = new Thickness(0, 2, 0, 0) };
+        basis.SetResourceReference(ForegroundProperty, "Muted");
+        basis.Text = "Each score is set against what this benchmark gives on a healthy PC with the same processor, " +
+                     "memory and graphics card. Where that has been measured it is called expected; otherwise it is " +
+                     "an estimate worked out from published performance figures, and judged more leniently.";
+        DetailPanel.Children.Add(basis);
 
         Heading("The PC at the time");
         Line("Processor", $"{run.Cpu}  ({run.Threads} threads)");

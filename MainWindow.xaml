@@ -31,6 +31,9 @@
                     <Button Content="Scan for updates" Style="{StaticResource PrimaryButton}"
                             Margin="10,0,0,0" Click="Scan_Click"/>
                 </StackPanel>
+                <Button DockPanel.Dock="Right" Content="Background checks…" Style="{StaticResource FlatButton}"
+                        VerticalAlignment="Center" Margin="0,0,10,0" Click="Schedule_Click"
+                        ToolTip="Choose how often System Mania checks for drivers, tests the disks and runs benchmarks by itself"/>
                 <Image DockPanel.Dock="Left" Source="/artwork/app-icon-256.png" Width="46" Height="46"
                        Margin="0,0,14,0" VerticalAlignment="Center"
                        RenderOptions.BitmapScalingMode="HighQuality"/>
@@ -259,6 +262,9 @@
         </TabItem>
         <TabItem x:Name="BenchmarkSection" Header="Benchmark Mania" Style="{StaticResource SectionTab}">
             <local:BenchmarkManiaView/>
+        </TabItem>
+        <TabItem x:Name="PerformanceSection" Header="Performance Mania" Style="{StaticResource SectionTab}">
+            <local:PerformanceManiaView/>
         </TabItem>
         </TabControl>
 

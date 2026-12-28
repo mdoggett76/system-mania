@@ -9,6 +9,11 @@ public class ChartSeries
     public string Name { get; set; } = "";
     public Color Color { get; set; } = Color.FromRgb(0x3B, 0x82, 0xF6);
     public List<double> Values { get; } = new();
+    /// <summary>
+    /// Where along the chart each value sits (0 = first slot). Leave null to spread the values
+    /// evenly, ending at the right-hand edge. Give it when a series has no value for some slots.
+    /// </summary>
+    public List<double>? X { get; set; }
 }
 
 /// <summary>
@@ -21,6 +26,10 @@ public class LineChart : FrameworkElement
     public static readonly Color Orange = Color.FromRgb(0xF5, 0x9E, 0x0B);
     public static readonly Color Green = Color.FromRgb(0x22, 0xC5, 0x5E);
     public static readonly Color Purple = Color.FromRgb(0xA8, 0x55, 0xF7);
+    public static readonly Color Red = Color.FromRgb(0xEF, 0x44, 0x44);
+    public static readonly Color Teal = Color.FromRgb(0x14, 0xB8, 0xA6);
+    /// <summary>Colours for lines that share a chart, in the order to hand them out.</summary>
+    public static readonly Color[] Palette = { Blue, Orange, Green, Purple, Red, Teal };
 
     public List<ChartSeries> Series { get; } = new();
     /// <summary>Point numbers (0-based) that get a dashed vertical marker.</summary>
@@ -35,6 +44,9 @@ public class LineChart : FrameworkElement
     public bool ShowDots { get; set; }
     public bool Fill { get; set; }
     public string Unit { get; set; } = "";
+    /// <summary>Labels under the left and right ends of the chart, e.g. the first and last dates.</summary>
+    public string XStart { get; set; } = "";
+    public string XEnd { get; set; } = "";
 
     public LineChart()
     {
@@ -47,7 +59,8 @@ public class LineChart : FrameworkElement
 
     protected override void OnRender(DrawingContext dc)
     {
-        double left = 46, top = 6, bottom = 6;
+        bool labelled = XStart.Length > 0 || XEnd.Length > 0;
+        double left = 46, top = 6, bottom = labelled ? 22 : 6;
         double w = ActualWidth - left - 6, h = ActualHeight - top - bottom;
         if (w < 20 || h < 20) return;
 
@@ -77,19 +90,36 @@ public class LineChart : FrameworkElement
             dc.DrawText(label, new Point(left - 6 - label.Width, Math.Clamp(y - label.Height / 2, 0, ActualHeight - label.Height)));
         }
 
-        int slots = Math.Max(Capacity ?? Series.Select(s => s.Values.Count).DefaultIfEmpty(0).Max(), 2);
-        int longest = Series.Select(s => s.Values.Count).DefaultIfEmpty(0).Max();
-        double X(int index, int count) => left + w * (slots - count + index) / (slots - 1);
+        bool placed = Series.Any(s => s.X != null);
+        int longest = placed
+            ? (int)Series.Where(s => s.X != null).SelectMany(s => s.X!).DefaultIfEmpty(0).Max() + 1
+            : Series.Select(s => s.Values.Count).DefaultIfEmpty(0).Max();
+        int slots = Math.Max(Capacity ?? longest, 2);
+        // A single slot sits in the middle; otherwise slots run from edge to edge.
+        double At(double slot) => longest <= 1 && placed ? left + w / 2 : left + w * slot / (slots - 1);
         double Y(double value) => top + h - h * (value - min) / (max - min);
 
         var markerPen = new Pen(textBrush, 1) { DashStyle = new DashStyle(new double[] { 3, 3 }, 0) };
         foreach (int marker in Markers.Where(m => m >= 0 && m < longest))
-            dc.DrawLine(markerPen, new Point(X(marker, longest), top), new Point(X(marker, longest), top + h));
+        {
+            double x = At(placed ? marker : slots - longest + marker);
+            dc.DrawLine(markerPen, new Point(x, top), new Point(x, top + h));
+        }
+
+        if (labelled)
+        {
+            var typeface = new Typeface("Segoe UI");
+            var start = new FormattedText(XStart, CultureInfo.CurrentCulture, FlowDirection.LeftToRight, typeface, 10.5, textBrush, dpi);
+            var end = new FormattedText(XEnd, CultureInfo.CurrentCulture, FlowDirection.LeftToRight, typeface, 10.5, textBrush, dpi);
+            dc.DrawText(start, new Point(left, top + h + 5));
+            if (XEnd != XStart) dc.DrawText(end, new Point(left + w - end.Width, top + h + 5));
+        }
 
         foreach (var series in Series)
         {
             int n = series.Values.Count;
             if (n == 0) continue;
+            double X(int index, int count) => At(series.X != null ? series.X[index] : slots - count + index);
             var brush = new SolidColorBrush(series.Color);
             if (n > 1)
             {

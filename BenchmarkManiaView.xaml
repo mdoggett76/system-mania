@@ -1,6 +1,7 @@
 <UserControl x:Class="SystemMania.BenchmarkManiaView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="clr-namespace:SystemMania"
              Foreground="{DynamicResource Ink}">
     <Grid>
         <Grid.RowDefinitions>
@@ -44,6 +45,24 @@
                     <RowDefinition Height="10"/>
                     <RowDefinition Height="*"/>
                 </Grid.RowDefinitions>
+                <DockPanel>
+                <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="0,0,0,8">
+                    <TextBlock Text="RUN HISTORY" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource Muted}"
+                               VerticalAlignment="Center" Margin="0,0,14,0"/>
+                    <RadioButton x:Name="HistoryAsList" Content="List" Style="{StaticResource Segment}" IsChecked="True"
+                                 GroupName="BenchmarkHistory" Checked="HistoryView_Changed"/>
+                    <RadioButton x:Name="HistoryAsGraph" Content="Graph" Style="{StaticResource Segment}" Margin="6,0,0,0"
+                                 GroupName="BenchmarkHistory" Checked="HistoryView_Changed"/>
+                </StackPanel>
+                <Grid>
+                <Border x:Name="HistoryGraph" Style="{StaticResource Card}" Visibility="Collapsed">
+                    <DockPanel>
+                        <TextBlock x:Name="HistoryLegend" DockPanel.Dock="Top" TextWrapping="Wrap" Margin="0,0,0,6"/>
+                        <TextBlock x:Name="HistoryNote" DockPanel.Dock="Bottom" TextWrapping="Wrap" FontSize="12"
+                                   Foreground="{DynamicResource Muted}" Margin="0,6,0,0"/>
+                        <local:LineChart x:Name="HistoryChart" ZeroBased="False" ShowDots="True" Unit="%" MinHeight="80"/>
+                    </DockPanel>
+                </Border>
                 <DataGrid x:Name="RunsGrid" AutoGenerateColumns="False" IsReadOnly="True" SelectionMode="Single"
                           SelectionChanged="RunsGrid_SelectionChanged">
                     <DataGrid.Columns>
@@ -58,6 +77,8 @@
                 <TextBlock x:Name="RunsEmpty" Foreground="{DynamicResource Muted}" TextWrapping="Wrap" Margin="24,60,24,0"
                            TextAlignment="Center" IsHitTestVisible="False"
                            Text="No benchmark has been run yet. Run one now to set a baseline, then again after driver updates to see what changed."/>
+                </Grid>
+                </DockPanel>
                 <Border Grid.Row="2" Style="{StaticResource Card}">
                     <ScrollViewer VerticalScrollBarVisibility="Auto">
                         <StackPanel>

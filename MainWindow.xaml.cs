@@ -43,6 +43,8 @@ public partial class MainWindow : Window
         Theme.Changed += themeChanged;
         Closed += (_, _) => Theme.Changed -= themeChanged;
 
+        ContentRendered += (_, _) => Dispatcher.BeginInvoke(SetUpBackgroundService,
+            System.Windows.Threading.DispatcherPriority.ApplicationIdle);
         Loaded += async (_, _) =>
         {
             if (machine != null && items != null) ShowInventory(machine, items);
@@ -53,6 +55,21 @@ public partial class MainWindow : Window
     }
 
     /// <summary>The header's buttons and the status bar belong to Driver Mania.</summary>
+    // ---------- Background service ----------
+
+    private void Schedule_Click(object sender, RoutedEventArgs e) => new ScheduleWindow(this, firstRun: false).ShowDialog();
+
+    /// <summary>
+    /// Once the window is up: the first time, ask how often to work in the background; after an
+    /// update of the app, bring the background service up to the same version.
+    /// </summary>
+    private void SetUpBackgroundService()
+    {
+        if (!UpdateService.IsElevated) return;
+        if (!BackgroundSettings.Exists) new ScheduleWindow(this, firstRun: true).ShowDialog();
+        else _ = Task.Run(ServiceInstaller.KeepCurrent);
+    }
+
     private void Sections_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
         if (!ReferenceEquals(e.OriginalSource, Sections)) return; // not a list or inner tab

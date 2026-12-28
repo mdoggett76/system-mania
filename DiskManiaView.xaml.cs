@@ -79,6 +79,98 @@ public partial class DiskManiaView : UserControl
         ShowComparison();
     }
 
+    // ---------- Speed test results over time ----------
+
+    private void ResultsView_Changed(object sender, RoutedEventArgs e)
+    {
+        if (TrendView == null || ComparisonScroll == null) return; // still being built
+        bool graph = ResultsAsGraph.IsChecked == true;
+        TrendView.Visibility = graph ? Visibility.Visible : Visibility.Collapsed;
+        ComparisonScroll.Visibility = graph ? Visibility.Collapsed : Visibility.Visible;
+    }
+
+    /// <summary>
+    /// Four charts, one per measurement, each with a line per disk. Tests made within a few
+    /// minutes of each other (a "Test all disks" run) share a position along the chart.
+    /// </summary>
+    private void ShowTrends(List<DiskTestResult> all)
+    {
+        TrendCharts.Children.Clear();
+        TrendLegend.Inlines.Clear();
+        var ordered = all.OrderBy(r => r.WhenUtc).ToList();
+        if (ordered.Count == 0)
+        {
+            TrendNote.Text = "No disk has been tested yet with this version's test.";
+            return;
+        }
+
+        // Group into sittings: a new one starts after a three-minute gap, or when a disk comes round again.
+        var sitting = new Dictionary<DiskTestResult, int>();
+        int current = 0;
+        var seen = new HashSet<string>();
+        for (int i = 0; i < ordered.Count; i++)
+        {
+            if (i > 0 && (ordered[i].WhenUtc - ordered[i - 1].WhenUtc > TimeSpan.FromMinutes(3) || seen.Contains(ordered[i].DiskKey)))
+            {
+                current++;
+                seen.Clear();
+            }
+            seen.Add(ordered[i].DiskKey);
+            sitting[ordered[i]] = current;
+        }
+
+        var disks = ordered.GroupBy(r => r.DiskKey)
+            .Select(g => (Key: g.Key, Latest: g.Last(), Tests: g.ToList()))
+            .OrderBy(d => d.Latest.Volume, StringComparer.OrdinalIgnoreCase).ToList();
+        for (int d = 0; d < disks.Count; d++)
+        {
+            var colour = LineChart.Palette[d % LineChart.Palette.Length];
+            TrendLegend.Inlines.Add(new Run("●  ") { Foreground = new SolidColorBrush(colour) });
+            TrendLegend.Inlines.Add(new Run($"{disks[d].Latest.Volume}  {disks[d].Latest.Model}      "));
+        }
+
+        var metrics = new (string Title, Func<DiskTestResult, double> Value)[]
+        {
+            ("Sequential read", r => r.SeqReadMBps), ("Sequential write", r => r.SeqWriteMBps),
+            ("Random 4K read", r => r.RandReadMBps), ("Random 4K write", r => r.RandWriteMBps),
+        };
+        string first = ordered[0].WhenUtc.ToLocalTime().ToString("d MMM yyyy HH:mm");
+        string last = ordered[^1].WhenUtc.ToLocalTime().ToString("d MMM yyyy HH:mm");
+        for (int m = 0; m < metrics.Length; m++)
+        {
+            var metric = metrics[m];
+            var chart = new LineChart
+            {
+                ShowDots = true, MinHeight = 70, Capacity = current + 1,
+                XStart = first, XEnd = current > 0 ? last : first,
+            };
+            for (int d = 0; d < disks.Count; d++)
+            {
+                var series = new ChartSeries
+                {
+                    Name = disks[d].Latest.Model, Color = LineChart.Palette[d % LineChart.Palette.Length],
+                    X = disks[d].Tests.Select(t => (double)sitting[t]).ToList(),
+                };
+                series.Values.AddRange(disks[d].Tests.Select(metric.Value));
+                chart.Series.Add(series);
+            }
+            var title = new TextBlock { Margin = new Thickness(0, 0, 0, 4) };
+            title.Inlines.Add(new Run(metric.Title) { FontWeight = FontWeights.SemiBold });
+            var unit = new Run("    MB/s");
+            unit.SetResourceReference(TextElement.ForegroundProperty, "Muted");
+            title.Inlines.Add(unit);
+            DockPanel.SetDock(title, Dock.Top);
+            var cell = new DockPanel { Margin = new Thickness(0, 0, m % 2 == 0 ? 18 : 0, m < 2 ? 14 : 0) };
+            cell.Children.Add(title);
+            cell.Children.Add(chart);
+            TrendCharts.Children.Add(cell);
+        }
+
+        TrendNote.Text = "Each point is one speed test; tests run together share a position, oldest on the left." +
+                         (current == 0 ? "  There is one round of tests so far; test again later to see lines." : "") +
+                         "  Results from before the test changed in V0.8 are not shown, as they cannot be compared.";
+    }
+
     // ---------- Rated speed of the chosen disk ----------
 
     private void TestDisk_SelectionChanged(object sender, SelectionChangedEventArgs e) => ShowRating();
@@ -266,7 +358,7 @@ public partial class DiskManiaView : UserControl
 
             var title = new TextBlock { FontWeight = FontWeights.SemiBold, FontSize = 14 };
             title.Inlines.Add(new Run((disk.Volumes.Count > 0 ? disk.VolumesText + "  –  " : "") + disk.Model));
-            var number = new Run($"     Disk {disk.Number}") { FontWeight = FontWeights.Normal };
+            var number = new Run($"     Disk {disk.Number}  ·  {disk.ConnectionShort}") { FontWeight = FontWeights.Normal };
             number.SetResourceReference(TextElement.ForegroundProperty, "Muted");
             title.Inlines.Add(number);
             var panel = new StackPanel();
@@ -375,6 +467,7 @@ public partial class DiskManiaView : UserControl
     {
         ComparisonPanel.Children.Clear();
         var all = Disks.LoadResults();
+        ShowTrends(all);
         var latest = all.GroupBy(r => r.DiskKey).Select(g => g.OrderBy(r => r.WhenUtc).Last())
             .OrderBy(r => r.Volume, StringComparer.OrdinalIgnoreCase).ToList();
         // Results saved before the kind of drive was recorded take it from the disk as it is now.

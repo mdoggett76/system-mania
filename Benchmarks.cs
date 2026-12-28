@@ -244,6 +244,9 @@ public static class Benchmarks
 
     // ---------- The PC at the time ----------
 
+    /// <summary>True when the PC is running from its battery.</summary>
+    public static bool OnBattery => GetSystemPowerStatus(out var power) && power.ACLineStatus == 0;
+
     public static void Describe(BenchmarkRun run)
     {
         run.WhenUtc = DateTime.UtcNow;
