@@ -23,7 +23,7 @@ public partial class PerformanceManiaView : UserControl
             AdminBanner.Visibility = UpdateService.IsElevated ? Visibility.Collapsed : Visibility.Visible;
             ShowDelay();
             LoadHistory();
-            await LoadStartupAsync();
+            await Task.WhenAll(LoadStartupAsync(), RefreshDashboardAsync());
         };
     }
 
@@ -35,7 +35,12 @@ public partial class PerformanceManiaView : UserControl
     private async void Tabs_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
         if (!ReferenceEquals(e.OriginalSource, Tabs) || !_loaded) return;
-        if (ReferenceEquals(Tabs.SelectedItem, ServicesTab) && !_servicesLoaded) await LoadServicesAsync();
+        if (ReferenceEquals(Tabs.SelectedItem, DashboardTab))
+        {
+            // Something was changed on another tab since the dashboard last looked.
+            if (_dashStale) await RefreshDashboardAsync();
+        }
+        else if (ReferenceEquals(Tabs.SelectedItem, ServicesTab) && !_servicesLoaded) await LoadServicesAsync();
         else if (ReferenceEquals(Tabs.SelectedItem, JunkTab) && !_junkLoaded) await MeasureJunkAsync();
         else if (ReferenceEquals(Tabs.SelectedItem, HistoryTab)) LoadHistory();
     }
@@ -422,6 +427,7 @@ public partial class PerformanceManiaView : UserControl
     private void LoadHistory(Guid? select = null)
     {
         var entries = ChangeLog.Load().OrderByDescending(e => e.WhenUtc).ToList();
+        _dashStale = true; // called after every change
         HistoryGrid.ItemsSource = entries;
         HistoryGrid.SelectedItem = entries.FirstOrDefault(e => e.Id == select) ?? entries.FirstOrDefault();
         if (HistoryGrid.SelectedItem == null) ShowChange(null);
