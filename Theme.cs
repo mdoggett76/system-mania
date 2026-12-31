@@ -1,3 +1,4 @@
+using System.IO;
 using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
@@ -118,6 +119,7 @@ public static class Theme
         });
 
         Apply(Resolve(forced) ?? Resolve(AppSettings.Current.Theme) ?? "windows");
+        WatchSuite(app);
         SystemEvents.UserPreferenceChanged += (_, e) =>
         {
             if (e.Category != UserPreferenceCategory.General) return;
@@ -129,6 +131,48 @@ public static class Theme
                 Changed?.Invoke();
             });
         };
+    }
+
+    private static DateTime _suiteStamp, _themesStamp;
+
+    private static DateTime Stamp(string file)
+    {
+        try { return File.Exists(file) ? File.GetLastWriteTimeUtc(file) : DateTime.MinValue; }
+        catch (Exception) { return DateTime.MinValue; }
+    }
+
+    /// <summary>
+    /// Follows Theme Mania while System Mania is open: looks every two seconds at the two files the Mania
+    /// programs share, and when one has changed wears the suite theme, or the changed colours of the theme
+    /// in use. A look that would come out the same is left alone, so nothing flickers.
+    /// </summary>
+    private static void WatchSuite(Application app)
+    {
+        var shared = SharedFolder.Default;
+        _suiteStamp = Stamp(shared.SuiteFile);
+        _themesStamp = Stamp(shared.ThemesFile);
+        var timer = new System.Windows.Threading.DispatcherTimer(System.Windows.Threading.DispatcherPriority.Background, app.Dispatcher)
+        {
+            Interval = TimeSpan.FromSeconds(2),
+        };
+        timer.Tick += (_, _) =>
+        {
+            DateTime suite = Stamp(shared.SuiteFile), themes = Stamp(shared.ThemesFile);
+            if (suite == _suiteStamp && themes == _themesStamp) return;
+            bool listChanged = themes != _themesStamp;
+            _suiteStamp = suite;
+            _themesStamp = themes;
+            if (listChanged) Reload();
+            bool following = CurrentId == ManiaSuite.FollowId;
+            if (!following && !(listChanged && _mania != null)) return;
+            var next = following ? SuiteTheme() : _maniaThemes.FirstOrDefault(m => m.ProgramId == CurrentId);
+            if (Equals(next?.Id, _mania?.Id) && Equals(next?.Colours, _mania?.Colours)) return;
+            // The theme in use was deleted in Theme Mania: follow Windows until another is chosen.
+            Apply(following || next != null ? CurrentId : "windows");
+            Changed?.Invoke();
+            foreach (Window window in app.Windows) ApplyTitleBar(window);
+        };
+        timer.Start();
     }
 
     /// <summary>Wears a look now, in every open window, and remembers it for next time.</summary>
