@@ -41,6 +41,10 @@ public class App : Application
         int themeIndex = Array.IndexOf(e.Args, "--theme");
         Theme.Initialize(this, themeIndex >= 0 && themeIndex + 1 < e.Args.Length ? e.Args[themeIndex + 1] : null);
 
+        // The other Mania programs can see that System Mania is here. It is no trouble when this can't be written.
+        _ = Task.Run(() => new Mania.Common.Suite.ManiaSuite(Mania.Common.Suite.SharedFolder.Default).Register(
+            "system-mania", "System Mania", typeof(App).Assembly.GetName().Version?.ToString(3) ?? "", Environment.ProcessPath ?? ""));
+
         // The splash screen closing must not end the app before the main window exists.
         ShutdownMode = ShutdownMode.OnExplicitShutdown;
         var splash = new SplashWindow();

@@ -33,7 +33,8 @@ version of each, and finds, explains and installs available updates.
 - **Crash Mania** – blue screens, crashes and freezes, with what changed beforehand.
 - **Network Mania** – tests each leg of the connection and its speed.
 - **Security Mania** – a read-only check of the PC's protection.
-- **Themes** – follows Windows, light, dark, or any of the fifteen Theme Mania themes;
+- **Themes** – follows Windows, light, dark, any Theme Mania theme, or whichever theme
+  Theme Mania last applied. The themes are read from Theme Mania's own list, so new ones appear by themselves;
   `--theme <name>` on the command line overrides it.
 - **Self-updating** – on start-up the splash screen checks this repository's releases and installs
   a newer version of System Mania automatically.
@@ -50,9 +51,10 @@ install driver updates.
 
 ## Build
 
-Requires the .NET 10 SDK.
+Requires the .NET 10 SDK. The code shared with the other Mania programs is a git submodule in `common`.
 
 ```powershell
+git submodule update --init      # once after cloning, and after pulling
 dotnet build -c Release          # build
 .\build-installer.ps1            # build the installer into .\Releases
 ```
