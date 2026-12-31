@@ -1,8 +1,13 @@
 using System.IO;
 using System.Net;
 using System.Text;
-using System.Windows;
-using System.Windows.Controls;
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
+using Avalonia.Interactivity;
+using Avalonia.Layout;
+using Avalonia.Media;
+using Avalonia.Threading;
 
 namespace SystemMania;
 
@@ -286,8 +291,8 @@ public class HomeView : ManiaPage
         foreach (var (text, group) in new[] { ("Everything", ""), ("Changes", "Changes"), ("Problems", "Problems"), ("Tests", "Tests") })
         {
             var radio = new RadioButton { Content = text, IsChecked = group == "", GroupName = "TimelineFilter" };
-            radio.SetResourceReference(StyleProperty, "Segment");
-            radio.Checked += (_, _) => { _group = group; ShowTimeline(); };
+            radio.Margin = new Thickness(0, 0, 6, 0);
+            radio.IsCheckedChanged += (_, _) => { if (radio.IsChecked != true) return; _group = group; ShowTimeline(); };
             filter.Children.Add(radio);
         }
         _timelineNote.VerticalAlignment = VerticalAlignment.Center;
@@ -319,7 +324,7 @@ public class HomeView : ManiaPage
         Button? make = null;
         make = Ui.Button("Create the report", async () =>
         {
-            var month = (DateTime)((ComboBoxItem)_month.SelectedItem).Tag;
+            var month = (DateTime)((ComboBoxItem)_month.SelectedItem!).Tag!;
             make!.IsEnabled = false;
             _reportNote.Text = "Gathering the month's records…";
             try
@@ -421,7 +426,7 @@ public class HomeView : ManiaPage
 
     private async Task LoadTimelineAsync()
     {
-        int days = (int)((ComboBoxItem)_period.SelectedItem).Tag;
+        int days = (int)((ComboBoxItem)_period.SelectedItem!).Tag!;
         _timelineNote.Text = "Reading the records…";
         _items = await Task.Run(() => Health.Timeline(DateTime.Now.AddDays(-days), DateTime.Now));
         ShowTimeline();

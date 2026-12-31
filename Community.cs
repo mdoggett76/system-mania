@@ -4,8 +4,14 @@ using System.Net.Http;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
-using System.Windows;
-using System.Windows.Controls;
+using Avalonia;
+using Avalonia.Input.Platform;
+using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
+using Avalonia.Interactivity;
+using Avalonia.Layout;
+using Avalonia.Media;
+using Avalonia.Threading;
 
 namespace SystemMania;
 
@@ -196,7 +202,7 @@ public class CompareView : ManiaPage
     {
         _grid.MinHeight = 120;
         _grid.MaxHeight = 320;
-        _onlyLike.SetResourceReference(ForegroundProperty, "Ink");
+        _onlyLike.UseResource(ForegroundProperty, "Ink");
         _onlyLike.Click += (_, _) => ShowList();
 
         var bar = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 8) };
@@ -215,9 +221,9 @@ public class CompareView : ManiaPage
         panel.Children.Add(Ui.Card(_table));
         panel.Children.Add(Ui.Card(list));
         Content = Ui.Scroll(panel);
-        IsVisibleChanged += async (_, _) =>
+        ShowingChanged += async showing =>
         {
-            if (!IsVisible) return;
+            if (!showing) return;
             _pc ??= await Task.Run(Community.ThisPc);
             Show();
             if (await Community.RefreshAsync()) Show();
@@ -245,7 +251,7 @@ public class CompareView : ManiaPage
                 facts.Children.Add(fact);
             }
             _mine.Children.Add(facts);
-            var share = Ui.Button("Share this result…", () => new ShareWindow(Community.From(_run, model, ram)) { Owner = Window.GetWindow(this) }.ShowDialog(), true);
+            var share = Ui.Button("Share this result…", () => _ = new ShareWindow(Community.From(_run, model, ram)).ShowOver(Ui.WindowOf(this)), true);
             share.HorizontalAlignment = HorizontalAlignment.Left;
             share.Margin = new Thickness(0, 10, 0, 6);
             _mine.Children.Add(share);
@@ -276,7 +282,7 @@ public class CompareView : ManiaPage
         foreach (double width in new[] { 150.0, 100, 330 }) grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(width) });
         grid.ColumnDefinitions.Add(new ColumnDefinition());
         int row = 0;
-        void Cell(int column, FrameworkElement element) { element.Margin = new Thickness(0, 3, 14, 3); Grid.SetRow(element, row); Grid.SetColumn(element, column); grid.Children.Add(element); }
+        void Cell(int column, Control element) { element.Margin = new Thickness(0, 3, 14, 3); Grid.SetRow(element, row); Grid.SetColumn(element, column); grid.Children.Add(element); }
         grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         Cell(1, Ui.Muted("This PC", 12));
         Cell(2, Ui.Muted($"Same model  ({sameModel.Count} shared)", 12));
@@ -321,19 +327,14 @@ public class CompareView : ManiaPage
 }
 
 /// <summary>Shows exactly what would be shared, and lets the user post it themselves.</summary>
-public class ShareWindow : Window
+public class ShareWindow : ManiaWindow
 {
     public ShareWindow(SharedResult result)
     {
         Title = "Share this result";
         Width = 640;
         SizeToContent = SizeToContent.Height;
-        ResizeMode = ResizeMode.NoResize;
-        WindowStartupLocation = WindowStartupLocation.CenterOwner;
-        SetResourceReference(BackgroundProperty, "WindowBg");
-        SetResourceReference(ForegroundProperty, "Ink");
-        FontFamily = new System.Windows.Media.FontFamily("Segoe UI");
-        SourceInitialized += (_, _) => Theme.ApplyTitleBar(this);
+        CanResize = false;
 
         string line = Community.Line(result);
         var panel = new StackPanel { Margin = new Thickness(22) };
@@ -351,7 +352,7 @@ public class ShareWindow : Window
         var box = new TextBox
         {
             Text = line, IsReadOnly = true, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 12, 0, 12), Padding = new Thickness(8),
-            FontFamily = new System.Windows.Media.FontFamily("Consolas"), FontSize = 12,
+            FontFamily = new FontFamily("Consolas"), FontSize = 12,
         };
         panel.Children.Add(box);
         var note = Ui.Muted("“Open the GitHub page” opens your web browser on a new report with this text filled in; press its Submit button there to share. A free GitHub account is needed. Closing the page shares nothing.", 12);
@@ -362,7 +363,7 @@ public class ShareWindow : Window
         copied.VerticalAlignment = VerticalAlignment.Center;
         copied.Margin = new Thickness(0, 0, 12, 0);
         buttons.Children.Add(copied);
-        var copy = Ui.Button("Copy the text", () => { try { Clipboard.SetText(line); copied.Text = "Copied"; } catch (Exception) { copied.Text = "Could not copy"; } });
+        var copy = Ui.Button("Copy the text", async () => { try { await Clipboard!.SetTextAsync(line); copied.Text = "Copied"; } catch (Exception) { copied.Text = "Could not copy"; } });
         copy.Margin = new Thickness(0, 0, 8, 0);
         buttons.Children.Add(copy);
         var open = Ui.Button("Open the GitHub page", () => { Ui.Open(Community.SubmitAddress(result)); Close(); }, true);

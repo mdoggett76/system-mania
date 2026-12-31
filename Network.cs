@@ -6,8 +6,13 @@ using System.Net.NetworkInformation;
 using System.Net.Sockets;
 using System.Text.Json;
 using System.Text.RegularExpressions;
-using System.Windows;
-using System.Windows.Controls;
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
+using Avalonia.Interactivity;
+using Avalonia.Layout;
+using Avalonia.Media;
+using Avalonia.Threading;
 
 namespace SystemMania;
 
@@ -332,7 +337,7 @@ public class NetworkManiaView : ManiaPage
         _test = Ui.Button("Test the connection", () => _ = RunAsync(true), primary: true);
         _quick = Ui.Button("Quick check (no speed test)", () => _ = RunAsync(false));
         _stop = Ui.Button("Stop", () => _cancel?.Cancel());
-        _stop.Visibility = Visibility.Collapsed;
+        _stop.IsVisible = false;
 
         var top = new StackPanel();
         top.Children.Add(Ui.Heading("This PC's connection"));
@@ -436,7 +441,7 @@ public class NetworkManiaView : ManiaPage
     {
         _cancel = new CancellationTokenSource();
         _test.IsEnabled = _quick.IsEnabled = false;
-        _stop.Visibility = Visibility.Visible;
+        _stop.IsVisible = true;
         var progress = new Progress<string>(text => _status.Text = text);
         try
         {
@@ -453,7 +458,7 @@ public class NetworkManiaView : ManiaPage
         finally
         {
             _test.IsEnabled = _quick.IsEnabled = true;
-            _stop.Visibility = Visibility.Collapsed;
+            _stop.IsVisible = false;
         }
     }
 }

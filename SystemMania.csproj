@@ -3,9 +3,7 @@
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
     <TargetFramework>net10.0-windows</TargetFramework>
-    <UseWPF>true</UseWPF>
-    <!-- Windows Forms only supplies the notification-area icon used to announce new drivers. -->
-    <UseWindowsForms>true</UseWindowsForms>
+    <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <AssemblyName>SystemMania</AssemblyName>
@@ -15,12 +13,14 @@
     <Version>2.1.1</Version>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>app.ico</ApplicationIcon>
+    <!-- The main window is only ever opened from code, so it needs no constructor without parameters. -->
+    <NoWarn>$(NoWarn);AVLN3001</NoWarn>
     <StartupObject>SystemMania.Program</StartupObject>
   </PropertyGroup>
 
   <!-- The code shared by the Mania programs is a git submodule inside this folder: it is referenced, not compiled in. -->
   <PropertyGroup>
-    <DefaultItemExcludes>$(DefaultItemExcludes);common\**</DefaultItemExcludes>
+    <DefaultItemExcludes>$(DefaultItemExcludes);common\**;tests\**</DefaultItemExcludes>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="common\src\Mania.Common\Mania.Common.csproj" />
@@ -31,8 +31,9 @@
 
   <ItemGroup>
     <!-- Mania-series artwork, made with the shared scripts (see artwork\README.md). -->
-    <Resource Include="artwork\app-icon-256.png" />
-    <Resource Include="artwork\logo.png" />
+    <AvaloniaResource Include="artwork\app-icon-256.png" />
+    <AvaloniaResource Include="artwork\logo.png" />
+    <AvaloniaResource Include="app.ico" />
     <!-- Rated speeds by drive model; also read from the repository so it can grow between versions. -->
     <EmbeddedResource Include="drive-ratings.json" LogicalName="SystemMania.drive-ratings.json" />
     <EmbeddedResource Include="hardware-ratings.json" LogicalName="SystemMania.hardware-ratings.json" />
@@ -40,13 +41,13 @@
   </ItemGroup>
 
   <ItemGroup>
-    <!-- Keep Windows Forms' names out of every file: they clash with WPF's (Application, Button…). -->
-    <Using Remove="System.Windows.Forms" />
-    <Using Remove="System.Drawing" />
-  </ItemGroup>
-
-  <ItemGroup>
+    <PackageReference Include="Avalonia" Version="12.2.2" />
+    <PackageReference Include="Avalonia.Desktop" Version="12.2.2" />
+    <PackageReference Include="Avalonia.Themes.Fluent2" Version="12.2.2" />
+    <PackageReference Include="Avalonia.Controls.DataGrid" Version="12.1.2" />
     <PackageReference Include="System.Management" Version="10.0.0" />
+    <PackageReference Include="System.Diagnostics.EventLog" Version="10.0.0" />
+    <PackageReference Include="System.Diagnostics.PerformanceCounter" Version="10.0.0" />
     <PackageReference Include="System.ServiceProcess.ServiceController" Version="10.0.0" />
     <PackageReference Include="SharpCompress" Version="0.50.12" />
     <PackageReference Include="Velopack" Version="1.2.161" />

@@ -1,0 +1,11 @@
+<Application xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="SystemMania.App"
+             Name="System Mania">
+    <!-- Every colour is a resource supplied by Theme.cs, over the Fluent 2 controls Retro Mania also uses. -->
+    <Application.Styles>
+        <Fluent2Theme/>
+        <StyleInclude Source="avares://Avalonia.Controls.DataGrid/Themes/Fluent.xaml"/>
+        <StyleInclude Source="avares://SystemMania/Controls.axaml"/>
+    </Application.Styles>
+</Application>

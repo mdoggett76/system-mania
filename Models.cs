@@ -13,6 +13,9 @@ public abstract class Observable : INotifyPropertyChanged
         field = value;
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
     }
+
+    /// <summary>For a property worked out from another one.</summary>
+    protected void Raise(string name) => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
 }
 
 public enum ItemKind { Driver, Firmware }
@@ -61,7 +64,20 @@ public class InventoryItem : Observable
     public string DateText => Date?.ToString("yyyy-MM-dd") ?? "";
 
     private string _status = "Not scanned";
-    public string Status { get => _status; set => Set(ref _status, value); }
+    public string Status
+    {
+        get => _status;
+        set
+        {
+            Set(ref _status, value);
+            Raise(nameof(NeedsUpdate));
+            Raise(nameof(IsCurrent));
+        }
+    }
+
+    /// <summary>For the colour of the status.</summary>
+    public bool NeedsUpdate => _status == "Update available";
+    public bool IsCurrent => _status is "No update found" or "Up to date";
 }
 
 /// <summary>A driver or firmware update offered for this machine.</summary>

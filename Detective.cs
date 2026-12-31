@@ -1,7 +1,12 @@
 using System.Text.RegularExpressions;
-using System.Windows;
-using System.Windows.Controls;
-using System.Windows.Documents;
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Controls.Documents;
+using Avalonia.Controls.Primitives;
+using Avalonia.Interactivity;
+using Avalonia.Layout;
+using Avalonia.Media;
+using Avalonia.Threading;
 
 namespace SystemMania;
 
@@ -187,19 +192,19 @@ public static class Detective
                 group = finding.Weight;
                 var heading = new TextBlock
                 {
-                    Text = group == 3 ? "MOST LIKELY" : group == 2 ? "POSSIBLE" : "ALSO CHANGED", FontSize = 11.5, FontWeight = FontWeights.SemiBold,
+                    Text = group == 3 ? "MOST LIKELY" : group == 2 ? "POSSIBLE" : "ALSO CHANGED", FontSize = 11.5, FontWeight = FontWeight.SemiBold,
                     Margin = new Thickness(0, panel.Children.Count == 0 ? 0 : 10, 0, 5),
                 };
-                heading.SetResourceReference(TextBlock.ForegroundProperty, group == 3 ? "Warn" : "Muted");
+                heading.UseResource(TextBlock.ForegroundProperty, group == 3 ? "Warn" : "Muted");
                 panel.Children.Add(heading);
             }
             var block = new TextBlock { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 7) };
-            block.Inlines.Add(new Run((finding.Weight > 0 ? "•  " : "") + finding.Title) { FontWeight = FontWeights.SemiBold });
+            block.Inlines!.Add(new Run((finding.Weight > 0 ? "•  " : "") + finding.Title) { FontWeight = FontWeight.SemiBold });
             if (finding.Detail.Length > 0)
             {
                 var detail = new Run("\n" + finding.Detail);
-                detail.SetResourceReference(TextElement.ForegroundProperty, "Muted");
-                block.Inlines.Add(detail);
+                detail.UseResource(TextElement.ForegroundProperty, "Muted");
+                block.Inlines!.Add(detail);
             }
             panel.Children.Add(block);
         }
@@ -208,37 +213,32 @@ public static class Detective
 }
 
 /// <summary>A small window that shows the detective's findings for one result.</summary>
-public class FindingsWindow : Window
+public class FindingsWindow : ManiaWindow
 {
-    public FindingsWindow(Window? owner, string title, string intro, Func<List<Finding>> find)
+    public FindingsWindow(string title, string intro, Func<List<Finding>> find)
     {
         Title = "What changed?";
         Width = 640;
         MaxHeight = 720;
         SizeToContent = SizeToContent.Height;
         ShowInTaskbar = false;
-        Owner = owner;
-        WindowStartupLocation = owner != null ? WindowStartupLocation.CenterOwner : WindowStartupLocation.CenterScreen;
-        FontSize = 13;
-        SetResourceReference(BackgroundProperty, "WindowBg");
-        SetResourceReference(ForegroundProperty, "Ink");
-        SourceInitialized += (_, _) => Theme.ApplyTitleBar(this);
 
         var panel = new StackPanel { Margin = new Thickness(24) };
-        panel.Children.Add(new TextBlock { Text = title, FontSize = 17, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap });
+        panel.Children.Add(new TextBlock { Text = title, FontSize = 17, FontWeight = FontWeight.SemiBold, TextWrapping = TextWrapping.Wrap });
         var about = new TextBlock { Text = intro, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 6, 0, 14) };
-        about.SetResourceReference(TextBlock.ForegroundProperty, "Muted");
+        about.UseResource(TextBlock.ForegroundProperty, "Muted");
         panel.Children.Add(about);
         var waiting = new TextBlock { Text = "Looking through the driver history, Windows updates, installed programs and your changes…" };
-        waiting.SetResourceReference(TextBlock.ForegroundProperty, "Muted");
+        waiting.UseResource(TextBlock.ForegroundProperty, "Muted");
         panel.Children.Add(waiting);
         var close = new Button
         {
-            Content = "Close", Style = (Style)FindResource("FlatButton"), IsCancel = true, IsDefault = true, MinWidth = 90,
+            Content = "Close", Classes = { "flat" }, IsCancel = true, IsDefault = true, MinWidth = 90,
             HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 16, 0, 0),
         };
+        close.Click += (_, _) => Close();
         panel.Children.Add(close);
-        Content = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Content = panel };
+        Content = Ui.Scroll(panel);
 
         Loaded += async (_, _) =>
         {

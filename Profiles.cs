@@ -1,5 +1,10 @@
-using System.Windows;
-using System.Windows.Controls;
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
+using Avalonia.Interactivity;
+using Avalonia.Layout;
+using Avalonia.Media;
+using Avalonia.Threading;
 using Microsoft.Win32;
 
 namespace SystemMania;
@@ -110,7 +115,7 @@ public class ProfilesView : ManiaPage
     public ProfilesView()
     {
         Content = Ui.Scroll(_panel);
-        IsVisibleChanged += (_, _) => { if (IsVisible) Show(); };
+        ShowingChanged += showing => { if (showing) Show(); };
     }
 
     private void Show(string? message = null)
@@ -167,7 +172,7 @@ public class ProfilesView : ManiaPage
         line.Children.Add(box);
         line.Children.Add(Ui.Button("Save as a profile", () =>
         {
-            string name = box.Text.Trim();
+            string name = (box.Text ?? "").Trim();
             if (name.Length == 0) { Show("Give the profile a name first."); return; }
             if (Profiles.All.Any(p => p.Name.Equals(name, StringComparison.CurrentCultureIgnoreCase))) { Show($"There is already a profile called “{name}”."); return; }
             AppSettings.Current.Profiles.Add(Profiles.Capture(name));
@@ -185,7 +190,7 @@ public class ProfilesView : ManiaPage
 /// <summary>Benchmark Mania's before-and-after tab: two runs side by side, with what changed between them.</summary>
 public class BeforeAfterView : ManiaPage
 {
-    private readonly ComboBox _before = new() { MinWidth = 300, DisplayMemberPath = "Label" }, _after = new() { MinWidth = 300, DisplayMemberPath = "Label" };
+    private readonly ComboBox _before = new() { MinWidth = 300, DisplayMemberBinding = new Avalonia.Data.Binding("Label") }, _after = new() { MinWidth = 300, DisplayMemberBinding = new Avalonia.Data.Binding("Label") };
     private readonly StackPanel _table = new(), _why = new();
     private readonly TextBox _note = new() { Width = 260, Margin = new Thickness(0, 0, 8, 0), Padding = new Thickness(6, 4, 6, 4), VerticalContentAlignment = VerticalAlignment.Center };
     private List<BenchmarkRun> _runs = new();
@@ -220,7 +225,7 @@ public class BeforeAfterView : ManiaPage
         panel.Children.Add(Ui.Card(_table));
         panel.Children.Add(Ui.Card(_why));
         Content = Ui.Scroll(panel);
-        IsVisibleChanged += (_, _) => { if (IsVisible) Reload(); };
+        ShowingChanged += showing => { if (showing) Reload(); };
     }
 
     private void Reload()
@@ -244,7 +249,7 @@ public class BeforeAfterView : ManiaPage
         var all = Benchmarks.LoadRuns();
         var stored = all.FirstOrDefault(r => r.WhenUtc == chosen.WhenUtc);
         if (stored == null) return;
-        stored.Note = _note.Text.Trim();
+        stored.Note = (_note.Text ?? "").Trim();
         Benchmarks.SaveRuns(all);
         Reload();
     }
@@ -274,7 +279,7 @@ public class BeforeAfterView : ManiaPage
         foreach (double width in new[] { 200.0, 130, 130, 110 }) grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(width) });
         grid.ColumnDefinitions.Add(new ColumnDefinition());
         int row = 0;
-        void Cell(int column, UIElement element) { Grid.SetRow(element, row); Grid.SetColumn(element, column); grid.Children.Add(element); }
+        void Cell(int column, Control element) { Grid.SetRow(element, row); Grid.SetColumn(element, column); grid.Children.Add(element); }
         void NewRow() { grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto }); }
         NewRow();
         Cell(1, Ui.Muted("Before", 12)); Cell(2, Ui.Muted("After", 12)); Cell(3, Ui.Muted("Change", 12));

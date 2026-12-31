@@ -1,15 +1,14 @@
-<Window x:Class="SystemMania.MainWindow"
-        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+<local:ManiaWindow x:Class="SystemMania.MainWindow"
+        xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        xmlns:local="clr-namespace:SystemMania"
+        xmlns:local="using:SystemMania"
         Title="System Mania" Height="780" Width="1280" MinHeight="560" MinWidth="980"
-        WindowStartupLocation="CenterScreen" Background="{DynamicResource WindowBg}"
-        FontFamily="Segoe UI" FontSize="13" UseLayoutRounding="True">
+        WindowStartupLocation="CenterScreen">
 
 
-    <Grid>
+    <Grid x:Name="Panes">
         <Grid.ColumnDefinitions>
-            <ColumnDefinition x:Name="NavColumn" Width="272"/>
+            <ColumnDefinition Width="272"/>
             <ColumnDefinition Width="*"/>
         </Grid.ColumnDefinitions>
 
@@ -25,19 +24,19 @@
             <DockPanel>
                 <StackPanel x:Name="HeaderButtons" DockPanel.Dock="Right" Orientation="Horizontal"
                             VerticalAlignment="Center">
-                    <Button Content="Refresh inventory" Style="{StaticResource FlatButton}" Click="Refresh_Click"/>
-                    <Button Content="Scan for updates" Style="{StaticResource PrimaryButton}"
+                    <Button Content="Refresh inventory" Classes="flat" Click="Refresh_Click"/>
+                    <Button Content="Scan for updates" Classes="primary"
                             Margin="10,0,0,0" Click="Scan_Click"/>
                 </StackPanel>
-                <Button DockPanel.Dock="Right" Content="Mini monitor" Style="{StaticResource FlatButton}"
+                <Button DockPanel.Dock="Right" Content="Mini monitor" Classes="flat"
                         VerticalAlignment="Center" Margin="0,0,10,0" Click="Mini_Click"
-                        ToolTip="Shows or hides a small always-on-top readout of the processor, graphics and memory"/>
-                <Button DockPanel.Dock="Right" Content="Theme…" Style="{StaticResource FlatButton}"
+                        ToolTip.Tip="Shows or hides a small always-on-top readout of the processor, graphics and memory"/>
+                <Button DockPanel.Dock="Right" Content="Theme…" Classes="flat"
                         VerticalAlignment="Center" Margin="0,0,10,0" Click="Theme_Click"
-                        ToolTip="Choose System Mania's colours, including Theme Mania's themes"/>
-                <Button DockPanel.Dock="Right" Content="Background checks…" Style="{StaticResource FlatButton}"
+                        ToolTip.Tip="Choose System Mania's colours, including Theme Mania's themes"/>
+                <Button DockPanel.Dock="Right" Content="Background checks…" Classes="flat"
                         VerticalAlignment="Center" Margin="0,0,10,0" Click="Schedule_Click"
-                        ToolTip="Choose how often System Mania checks for drivers, tests the disks and runs benchmarks by itself"/>
+                        ToolTip.Tip="Choose how often System Mania checks for drivers, tests the disks and runs benchmarks by itself"/>
                 <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
                     <TextBlock x:Name="SectionTitle" FontSize="19" FontWeight="SemiBold" Foreground="{DynamicResource Ink}" Text="Home"/>
                     <TextBlock x:Name="MachineText" Foreground="{DynamicResource Muted}" Margin="0,3,0,0" FontSize="12"
@@ -47,19 +46,14 @@
         </Border>
 
         <!-- The tools. They are chosen in the panel down the left, so the row of tabs is not drawn. -->
-        <TabControl x:Name="Sections" Grid.Row="1" Margin="16,12,16,10" Background="Transparent"
-                    BorderThickness="0" Padding="0" SelectionChanged="Sections_SelectionChanged">
-            <TabControl.Template>
-                <ControlTemplate TargetType="TabControl">
-                    <ContentPresenter x:Name="PART_SelectedContentHost" ContentSource="SelectedContent" Margin="{TemplateBinding Padding}"/>
-                </ControlTemplate>
-            </TabControl.Template>
-        <TabItem x:Name="HomeSection" Header="Home" Style="{StaticResource SectionTab}">
+        <TabControl x:Name="Sections" Classes="sections" Grid.Row="1" Margin="16,12,16,10" Padding="0"
+                    SelectionChanged="Sections_SelectionChanged">
+        <TabItem x:Name="HomeSection" Header="Home">
             <local:HomeView x:Name="Home"/>
         </TabItem>
-        <TabItem x:Name="DriverSection" Header="Driver Mania" Style="{StaticResource SectionTab}">
+        <TabItem x:Name="DriverSection" Header="Driver Mania">
         <TabControl x:Name="Tabs" Background="Transparent"
-                    BorderThickness="0" Padding="0,10,0,0">
+                    Padding="0,10,0,0">
 
             <!-- Installed drivers and firmware -->
             <TabItem x:Name="InventoryTab" Header="Installed" Padding="16,7">
@@ -72,8 +66,8 @@
                     <Border Grid.Row="2" Margin="0,10,0,0" Padding="14,9" Background="{DynamicResource Surface}"
                             BorderBrush="{DynamicResource Line}" BorderThickness="1" CornerRadius="6">
                         <DockPanel>
-                            <Button x:Name="SupportButton" DockPanel.Dock="Right" Visibility="Collapsed"
-                                    Style="{StaticResource FlatButton}" Padding="12,6" Margin="12,0,0,0"
+                            <Button x:Name="SupportButton" DockPanel.Dock="Right" IsVisible="False"
+                                    Classes="flat" Padding="12,6" Margin="12,0,0,0"
                                     VerticalAlignment="Center" Click="Support_Click"/>
                             <TextBlock x:Name="InventoryHint" TextWrapping="Wrap" VerticalAlignment="Center"
                                        Foreground="{DynamicResource Muted}"
@@ -94,12 +88,11 @@
                             <ComboBoxItem Content="Updates available"/>
                         </ComboBox>
                         <CheckBox x:Name="HideMicrosoft" Content="Hide Microsoft built-in drivers"
-                                  VerticalAlignment="Center" Margin="20,0,0,0"
-                                  Checked="Filter_Changed" Unchecked="Filter_Changed"/>
+                                  VerticalAlignment="Center" Margin="20,0,0,0" IsCheckedChanged="Filter_Changed"/>
                     </StackPanel>
-                    <DataGrid x:Name="InventoryGrid" Grid.Row="1" SelectionChanged="InventoryGrid_SelectionChanged">
+                    <DataGrid x:Name="InventoryGrid" x:DataType="local:InventoryItem" Grid.Row="1" SelectionChanged="InventoryGrid_SelectionChanged">
                         <DataGrid.Columns>
-                            <DataGridTextColumn x:Name="DeviceColumn" Header="Device" Binding="{Binding DisplayName}" Width="2.4*"/>
+                            <DataGridTextColumn Header="Device" Binding="{Binding DisplayName}" Width="2.4*"/>
                             <DataGridTextColumn Header="Category" Binding="{Binding Category}" Width="1.5*"/>
                             <DataGridTextColumn Header="Type" Binding="{Binding KindText}" Width="80"/>
                             <DataGridTextColumn Header="Current version" Binding="{Binding Version}" Width="150"/>
@@ -107,8 +100,9 @@
                             <DataGridTextColumn Header="Provider" Binding="{Binding Provider}" Width="1.2*"/>
                             <DataGridTemplateColumn Header="Status" Width="150" SortMemberPath="Status">
                                 <DataGridTemplateColumn.CellTemplate>
-                                    <DataTemplate>
-                                        <TextBlock Text="{Binding Status}" Style="{StaticResource StatusText}"/>
+                                    <DataTemplate x:DataType="local:InventoryItem">
+                                        <TextBlock Text="{Binding Status}" Classes="status" Classes.warn="{Binding NeedsUpdate}" Classes.good="{Binding IsCurrent}"
+                                                   Margin="10,0" VerticalAlignment="Center"/>
                                     </DataTemplate>
                                 </DataGridTemplateColumn.CellTemplate>
                             </DataGridTemplateColumn>
@@ -133,25 +127,23 @@
 
                     <StackPanel Grid.Row="0" Grid.ColumnSpan="3" Orientation="Horizontal" Margin="0,0,0,10">
                         <CheckBox x:Name="HideWindowsUpdate" Content="Hide updates from Windows Update"
-                                  VerticalAlignment="Center"
-                                  Checked="UpdatesFilter_Changed" Unchecked="UpdatesFilter_Changed"/>
+                                  VerticalAlignment="Center" IsCheckedChanged="UpdatesFilter_Changed"/>
                         <CheckBox x:Name="ShowHiddenUpdates" Content="Show updates I have hidden" Margin="22,0,0,0"
-                                  VerticalAlignment="Center" Visibility="Collapsed"
-                                  Checked="UpdatesFilter_Changed" Unchecked="UpdatesFilter_Changed"/>
+                                  VerticalAlignment="Center" IsVisible="False" IsCheckedChanged="UpdatesFilter_Changed"/>
                     </StackPanel>
 
                     <Grid Grid.Row="1" Grid.Column="0">
-                        <DataGrid x:Name="UpdatesGrid" SelectionChanged="UpdatesGrid_SelectionChanged">
+                        <DataGrid x:Name="UpdatesGrid" x:DataType="local:AvailableUpdate" SelectionChanged="UpdatesGrid_SelectionChanged">
                             <DataGrid.Columns>
                                 <DataGridTemplateColumn Width="40" CanUserResize="False">
                                     <DataGridTemplateColumn.CellTemplate>
-                                        <DataTemplate>
+                                        <DataTemplate x:DataType="local:AvailableUpdate">
                                             <CheckBox HorizontalAlignment="Center"
-                                                      IsChecked="{Binding IsSelected, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"/>
+                                                      IsChecked="{Binding IsSelected, Mode=TwoWay}"/>
                                         </DataTemplate>
                                     </DataGridTemplateColumn.CellTemplate>
                                 </DataGridTemplateColumn>
-                                <DataGridTextColumn x:Name="UpdateColumn" Header="Update" Binding="{Binding Title}" Width="3*"/>
+                                <DataGridTextColumn Header="Update" Binding="{Binding Title}" Width="3*" MinWidth="200"/>
                                 <DataGridTextColumn Header="Type" Binding="{Binding KindText}" Width="80"/>
                                 <DataGridTextColumn Header="Source" Binding="{Binding Source}" Width="140"/>
                                 <DataGridTextColumn Header="Installed version" Binding="{Binding InstalledVersion}" Width="130"/>
@@ -178,12 +170,12 @@
                                 <TextBlock x:Name="DetailFacts" TextWrapping="Wrap" Margin="0,12,0,0"
                                            Foreground="{DynamicResource Ink}" LineHeight="21"/>
                                 <TextBlock x:Name="DetailWarning" TextWrapping="Wrap" Margin="0,14,0,0"
-                                           Foreground="{DynamicResource Warn}" LineHeight="20" Visibility="Collapsed"/>
+                                           Foreground="{DynamicResource Warn}" LineHeight="20" IsVisible="False"/>
                                 <TextBlock x:Name="DetailNotes" TextWrapping="Wrap" Margin="0,14,0,0"
                                            Foreground="{DynamicResource Ink}" LineHeight="20"/>
                                 <StackPanel x:Name="DetailLinks" Margin="0,14,0,0"/>
-                                <Button x:Name="HideUpdateButton" Style="{StaticResource FlatButton}" Padding="12,5"
-                                        Margin="0,14,0,0" HorizontalAlignment="Left" Visibility="Collapsed"
+                                <Button x:Name="HideUpdateButton" Classes="flat" Padding="12,5"
+                                        Margin="0,14,0,0" HorizontalAlignment="Left" IsVisible="False"
                                         Click="HideUpdate_Click"/>
                             </StackPanel>
                         </ScrollViewer>
@@ -191,11 +183,11 @@
 
                     <DockPanel Grid.Row="2" Grid.ColumnSpan="3" Margin="0,12,0,0" x:Name="InstallBar">
                         <Button DockPanel.Dock="Right" Content="Download &amp; install selected"
-                                Style="{StaticResource PrimaryButton}" Click="Install_Click"/>
+                                Classes="primary" Click="Install_Click"/>
                         <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                            <Button Content="Select all" Style="{StaticResource FlatButton}" Padding="12,6"
+                            <Button Content="Select all" Classes="flat" Padding="12,6"
                                     Click="SelectAll_Click"/>
-                            <Button Content="Select none" Style="{StaticResource FlatButton}" Padding="12,6"
+                            <Button Content="Select none" Classes="flat" Padding="12,6"
                                     Margin="8,0,0,0" Click="SelectNone_Click"/>
                             <CheckBox x:Name="RestorePointCheck" IsChecked="True" VerticalAlignment="Center"
                                       Margin="20,0,0,0" Content="Create a system restore point first"/>
@@ -219,18 +211,17 @@
 
                     <StackPanel Grid.Row="0" Grid.ColumnSpan="3" Orientation="Horizontal" Margin="0,0,0,10">
                         <CheckBox x:Name="HistoryShowAll" VerticalAlignment="Center"
-                                  Content="Also show drivers that were installed but not updated since"
-                                  Checked="HistoryFilter_Changed" Unchecked="HistoryFilter_Changed"/>
+                                  Content="Also show drivers that were installed but not updated since" IsCheckedChanged="HistoryFilter_Changed"/>
                         <TextBlock x:Name="HistoryRangeText" VerticalAlignment="Center" Margin="20,0,0,0"
                                    Foreground="{DynamicResource Muted}"/>
                     </StackPanel>
 
                     <Grid Grid.Row="1" Grid.Column="0">
-                        <DataGrid x:Name="HistoryGrid" SelectionChanged="HistoryGrid_SelectionChanged">
+                        <DataGrid x:Name="HistoryGrid" x:DataType="local:DriverHistoryItem" SelectionChanged="HistoryGrid_SelectionChanged">
                             <DataGrid.Columns>
-                                <DataGridTextColumn x:Name="HistoryDeviceColumn" Header="Device" Binding="{Binding DeviceName}" Width="3*"/>
-                                <DataGridTextColumn Header="Category" Binding="{Binding Category}" Width="1.4*"/>
-                                <DataGridTextColumn Header="Driver package" Binding="{Binding Package}" Width="1.3*"/>
+                                <DataGridTextColumn Header="Device" Binding="{Binding DeviceName}" Width="3*" MinWidth="160"/>
+                                <DataGridTextColumn Header="Category" Binding="{Binding Category}" Width="1.4*" MinWidth="90"/>
+                                <DataGridTextColumn Header="Driver package" Binding="{Binding Package}" Width="1.3*" MinWidth="115"/>
                                 <DataGridTextColumn Header="Current version" Binding="{Binding CurrentVersion}" Width="125"/>
                                 <DataGridTextColumn Header="Updates" Binding="{Binding UpdateCount}" Width="72"/>
                                 <DataGridTextColumn Header="Last changed" Binding="{Binding LastChangeText}" Width="125"/>
@@ -261,37 +252,37 @@
             </TabItem>
         </TabControl>
         </TabItem>
-        <TabItem x:Name="AppSection" Header="App Mania" Style="{StaticResource SectionTab}">
+        <TabItem x:Name="AppSection" Header="App Mania">
             <local:AppManiaView/>
         </TabItem>
-        <TabItem x:Name="DiskSection" Header="Disk Mania" Style="{StaticResource SectionTab}">
+        <TabItem x:Name="DiskSection" Header="Disk Mania">
             <local:DiskManiaView/>
         </TabItem>
-        <TabItem x:Name="BenchmarkSection" Header="Benchmark Mania" Style="{StaticResource SectionTab}">
-            <TabControl Background="Transparent" BorderThickness="0" Padding="0,10,0,0">
+        <TabItem x:Name="BenchmarkSection" Header="Benchmark Mania">
+            <TabControl Background="Transparent" Padding="0,10,0,0">
                 <TabItem Header="Benchmark" Padding="16,7"><local:BenchmarkManiaView/></TabItem>
                 <TabItem Header="Before and after" Padding="16,7"><local:BeforeAfterView/></TabItem>
                 <TabItem Header="Compare with others" Padding="16,7"><local:CompareView/></TabItem>
                 <TabItem Header="Stress test" Padding="16,7"><local:StressTestView/></TabItem>
             </TabControl>
         </TabItem>
-        <TabItem x:Name="PerformanceSection" Header="Performance Mania" Style="{StaticResource SectionTab}">
+        <TabItem x:Name="PerformanceSection" Header="Performance Mania">
             <local:PerformanceManiaView/>
         </TabItem>
-        <TabItem x:Name="MonitorSection" Header="Monitor Mania" Style="{StaticResource SectionTab}">
-            <TabControl x:Name="MonitorTabs" Background="Transparent" BorderThickness="0" Padding="0,10,0,0">
+        <TabItem x:Name="MonitorSection" Header="Monitor Mania">
+            <TabControl x:Name="MonitorTabs" Background="Transparent" Padding="0,10,0,0">
                 <TabItem Header="Live" Padding="16,7"><local:MonitorManiaView/></TabItem>
                 <TabItem x:Name="AlertsTab" Header="Alerts" Padding="16,7"><local:AlertsView/></TabItem>
                 <TabItem Header="Battery" Padding="16,7"><local:BatteryView/></TabItem>
             </TabControl>
         </TabItem>
-        <TabItem x:Name="CrashSection" Header="Crash Mania" Style="{StaticResource SectionTab}">
+        <TabItem x:Name="CrashSection" Header="Crash Mania">
             <local:CrashManiaView/>
         </TabItem>
-        <TabItem x:Name="NetworkSection" Header="Network Mania" Style="{StaticResource SectionTab}">
+        <TabItem x:Name="NetworkSection" Header="Network Mania">
             <local:NetworkManiaView/>
         </TabItem>
-        <TabItem x:Name="SecuritySection" Header="Security Mania" Style="{StaticResource SectionTab}">
+        <TabItem x:Name="SecuritySection" Header="Security Mania">
             <local:SecurityManiaView/>
         </TabItem>
         </TabControl>
@@ -304,7 +295,7 @@
                            VerticalAlignment="Center" Margin="16,0,0,0"/>
                 <DockPanel x:Name="DriverStatus">
                     <ProgressBar x:Name="Progress" DockPanel.Dock="Right" Width="180" Height="6"
-                                 IsIndeterminate="True" Visibility="Collapsed" VerticalAlignment="Center"
+                                 IsIndeterminate="True" IsVisible="False" VerticalAlignment="Center"
                                  Foreground="{DynamicResource Accent}" BorderThickness="0" Background="{DynamicResource Track}"/>
                     <TextBlock x:Name="StatusText" Text="Ready" Foreground="{DynamicResource Muted}"
                                TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
@@ -315,56 +306,51 @@
 
         <!-- The bar that stands in for the panel while it is unpinned: the logo on its side. The
              pointer over it, or a click, slides the panel out. -->
-        <Button x:Name="NavStrip" Grid.Column="0" Visibility="Collapsed" Cursor="Hand" Focusable="True"
-                AutomationProperties.Name="Show the list of tools" ToolTip="Show the list of tools">
-            <Button.Template>
-                <ControlTemplate TargetType="Button">
-                    <Border Background="{DynamicResource Surface}" BorderBrush="{DynamicResource Line}" BorderThickness="0,0,1,0">
-                        <StackPanel VerticalAlignment="Top" Margin="0,12,0,0">
-                            <Border Background="{DynamicResource HeaderBg}" BorderBrush="{DynamicResource HeaderLine}" BorderThickness="1"
-                                    CornerRadius="6" Margin="0,2,0,0" Padding="4,10" HorizontalAlignment="Center">
-                                <Image Source="/artwork/logo.png" Width="170" Height="17" Stretch="Uniform" RenderOptions.BitmapScalingMode="HighQuality">
-                                    <Image.LayoutTransform><RotateTransform Angle="-90"/></Image.LayoutTransform>
-                                </Image>
-                            </Border>
-                        </StackPanel>
+        <Button x:Name="NavStrip" Grid.Column="0" IsVisible="False" Theme="{StaticResource PlainButton}"
+                AutomationProperties.Name="Show the list of tools" ToolTip.Tip="Show the list of tools">
+            <Border Background="{DynamicResource Surface}" BorderBrush="{DynamicResource Line}" BorderThickness="0,0,1,0">
+                <StackPanel VerticalAlignment="Top" Margin="0,12,0,0">
+                    <Border Background="{DynamicResource HeaderBg}" BorderBrush="{DynamicResource HeaderLine}" BorderThickness="1"
+                            CornerRadius="6" Margin="0,2,0,0" Padding="4,10" HorizontalAlignment="Center">
+                        <LayoutTransformControl>
+                            <LayoutTransformControl.LayoutTransform><RotateTransform Angle="-90"/></LayoutTransformControl.LayoutTransform>
+                            <Image Source="/artwork/logo.png" Width="170" Height="17" Stretch="Uniform" RenderOptions.BitmapInterpolationMode="HighQuality"/>
+                        </LayoutTransformControl>
                     </Border>
-                </ControlTemplate>
-            </Button.Template>
+                </StackPanel>
+            </Border>
         </Button>
 
         <!-- The panel of tools. Pinned, it keeps its place down the left; unpinned, it slides out over the tools. -->
-        <Grid x:Name="NavHost" Grid.ColumnSpan="2" HorizontalAlignment="Left" Panel.ZIndex="10">
+        <Grid x:Name="NavHost" Grid.ColumnSpan="2" HorizontalAlignment="Left" ZIndex="10">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="272"/>
                 <ColumnDefinition Width="Auto"/>
             </Grid.ColumnDefinitions>
-            <Grid.RenderTransform><TranslateTransform x:Name="NavSlide"/></Grid.RenderTransform>
             <Border x:Name="NavPanel" Background="{DynamicResource Surface}" BorderBrush="{DynamicResource Line}" BorderThickness="0,0,1,0">
                 <DockPanel>
                     <!-- The logo keeps its own colours in every theme, on the light plate it was drawn for. -->
                     <Border DockPanel.Dock="Top" Background="{DynamicResource HeaderBg}" BorderBrush="{DynamicResource HeaderLine}"
                             BorderThickness="0,0,0,1" Padding="14,20,14,20">
                         <Image Source="/artwork/logo.png" Height="24" HorizontalAlignment="Left"
-                               RenderOptions.BitmapScalingMode="HighQuality" AutomationProperties.Name="System Mania"/>
+                               RenderOptions.BitmapInterpolationMode="HighQuality" AutomationProperties.Name="System Mania"/>
                     </Border>
                     <DockPanel DockPanel.Dock="Top" Margin="16,10,8,4">
-                        <Button x:Name="PinButton" DockPanel.Dock="Right" Style="{StaticResource FlatButton}" Padding="7" Click="Pin_Click"
+                        <Button x:Name="PinButton" DockPanel.Dock="Right" Classes="flat" Padding="7" Click="Pin_Click"
                                 AutomationProperties.Name="Pin the list of tools">
-                            <Path x:Name="PinMark" Width="14" Height="14" Stretch="Uniform" StrokeThickness="1.8" StrokeStartLineCap="Round"
-                                  StrokeEndLineCap="Round" StrokeLineJoin="Round" Stroke="{DynamicResource Muted}"
+                            <Path x:Name="PinMark" Width="14" Height="14" Stretch="Uniform" StrokeThickness="1.8" StrokeLineCap="Round" StrokeJoin="Round" Stroke="{DynamicResource Muted}"
                                   Data="M9 3h6M10 3v6l-3 4h10l-3-4V3M12 13v8"/>
                         </Button>
                         <TextBlock Text="TOOLS" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource Muted}" VerticalAlignment="Center"/>
                     </DockPanel>
                     <ListBox x:Name="NavList" Margin="10,2,10,10" Background="Transparent" BorderThickness="0"
-                             ScrollViewer.HorizontalScrollBarVisibility="Disabled" ItemContainerStyle="{StaticResource NavItem}"
+                             ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                              AutomationProperties.Name="Tools" SelectionChanged="NavList_SelectionChanged"/>
                 </DockPanel>
             </Border>
-            <Rectangle x:Name="NavShadow" Grid.Column="1" Width="18" IsHitTestVisible="False" Visibility="Collapsed">
+            <Rectangle x:Name="NavShadow" Grid.Column="1" Width="18" IsHitTestVisible="False" IsVisible="False">
                 <Rectangle.Fill>
-                    <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
+                    <LinearGradientBrush StartPoint="0%,0%" EndPoint="100%,0%">
                         <GradientStop Color="#70000000" Offset="0"/>
                         <GradientStop Color="#00000000" Offset="1"/>
                     </LinearGradientBrush>
@@ -372,4 +358,4 @@
             </Rectangle>
         </Grid>
     </Grid>
-</Window>
+</local:ManiaWindow>

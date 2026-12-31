@@ -1,20 +1,26 @@
 using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Diagnostics;
-using System.Windows;
-using System.Windows.Controls;
-using System.Windows.Data;
-using System.Windows.Documents;
+using Avalonia;
+using Avalonia.Collections;
+using Avalonia.Controls;
+using Avalonia.Controls.Documents;
+using Avalonia.Controls.Primitives;
+using Avalonia.Data;
+using Avalonia.Interactivity;
+using Avalonia.Layout;
+using Avalonia.Media;
+using Avalonia.Threading;
 
 namespace SystemMania;
 
-public partial class MainWindow : Window
+public partial class MainWindow : ManiaWindow
 {
     private readonly ObservableCollection<InventoryItem> _inventory = new();
     private readonly ObservableCollection<AvailableUpdate> _updates = new();
     private readonly ObservableCollection<DriverHistoryItem> _history = new();
     private readonly UpdateService _updateService = new();
-    private readonly ICollectionView _inventoryView;
+    private readonly DataGridCollectionView _inventoryView, _updatesView, _historyView;
     private readonly bool _autoScan;
     private bool _busy;
     private bool _scanned;
@@ -27,25 +33,19 @@ public partial class MainWindow : Window
         _autoScan = autoScan;
         VersionText.Text = AppUpdater.VersionLabel;
 
-        _inventoryView = CollectionViewSource.GetDefaultView(_inventory);
-        _inventoryView.Filter = InventoryFilter;
+        _inventoryView = new DataGridCollectionView(_inventory) { Filter = InventoryFilter };
+        _updatesView = new DataGridCollectionView(_updates) { Filter = UpdatesFilter };
+        _historyView = new DataGridCollectionView(_history) { Filter = HistoryFilter };
         InventoryGrid.ItemsSource = _inventoryView;
-        UpdatesGrid.ItemsSource = _updates;
-        HistoryGrid.ItemsSource = _history;
-        CollectionViewSource.GetDefaultView(_updates).Filter = UpdatesFilter;
-        CollectionViewSource.GetDefaultView(_history).Filter = HistoryFilter;
+        UpdatesGrid.ItemsSource = _updatesView;
+        HistoryGrid.ItemsSource = _historyView;
         ApplyDefaultSort();
 
         Title = $"System Mania {AppUpdater.VersionLabel}" + (UpdateService.IsElevated ? " (Administrator)" : "");
-        // Title bar follows the light/dark palette, including when Windows switches while open.
-        SourceInitialized += (_, _) => Theme.ApplyTitleBar(this);
-        Action themeChanged = () => Theme.ApplyTitleBar(this);
         SetUpNav();
-        Theme.Changed += themeChanged;
-        Closed += (_, _) => Theme.Changed -= themeChanged;
 
         // The throttling watch keeps an eye on the PC for as long as the app is open.
-        ContentRendered += (_, _) => MonitorHub.Start();
+        Opened += (_, _) => MonitorHub.Start();
         // Alerts arrive as Windows notifications; clicking one opens Monitor Mania's list of them.
         Tray.Start(this, _ =>
         {
@@ -54,16 +54,16 @@ public partial class MainWindow : Window
             Sections.SelectedItem = MonitorSection;
             MonitorTabs.SelectedItem = AlertsTab;
         });
-        ContentRendered += (_, _) => { if (AppSettings.Current.MiniMonitor) MiniMonitorWindow.Toggle(true); };
+        Opened += (_, _) => { if (AppSettings.Current.MiniMonitor) MiniMonitorWindow.Toggle(true); };
         Closed += (_, _) => { if (MiniMonitorWindow.IsOpen) { bool keep = AppSettings.Current.MiniMonitor; MiniMonitorWindow.Toggle(false); AppSettings.Current.MiniMonitor = keep; AppSettings.Save(); } };
         Home.Navigate += name =>
         {
-            var section = Sections.Items.OfType<TabItem>().FirstOrDefault(t => (string)t.Header == name);
+            var section = Sections.Items.OfType<TabItem>().FirstOrDefault(t => (string?)t.Header == name);
             if (section != null) Sections.SelectedItem = section;
         };
         ShowDriverChrome();
-        ContentRendered += (_, _) => Dispatcher.BeginInvoke(SetUpBackgroundService,
-            System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+        Opened += (_, _) => Dispatcher.UIThread.Post(SetUpBackgroundService,
+            DispatcherPriority.ApplicationIdle);
         Loaded += async (_, _) =>
         {
             if (machine != null && items != null) ShowInventory(machine, items);
@@ -73,13 +73,12 @@ public partial class MainWindow : Window
         };
     }
 
-    /// <summary>The wordmark keeps its own colours in the standard looks and takes the theme's in a Theme Mania theme.</summary>
-    private void Theme_Click(object sender, RoutedEventArgs e) => new ThemeWindow(this).ShowDialog();
+    private void Theme_Click(object? sender, RoutedEventArgs e) => _ = new ThemeWindow().ShowOver(this);
 
     /// <summary>The header's buttons and the status bar belong to Driver Mania.</summary>
     // ---------- Background service ----------
 
-    private void Schedule_Click(object sender, RoutedEventArgs e) => new ScheduleWindow(this, firstRun: false).ShowDialog();
+    private void Schedule_Click(object? sender, RoutedEventArgs e) => _ = new ScheduleWindow(firstRun: false).ShowOver(this);
 
     /// <summary>
     /// Once the window is up: the first time, ask how often to work in the background; after an
@@ -88,13 +87,13 @@ public partial class MainWindow : Window
     private void SetUpBackgroundService()
     {
         if (!UpdateService.IsElevated) return;
-        if (!BackgroundSettings.Exists) new ScheduleWindow(this, firstRun: true).ShowDialog();
+        if (!BackgroundSettings.Exists) _ = new ScheduleWindow(firstRun: true).ShowOver(this);
         else _ = Task.Run(ServiceInstaller.KeepCurrent);
     }
 
-    private void Sections_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    private void Sections_SelectionChanged(object? sender, SelectionChangedEventArgs e)
     {
-        if (!ReferenceEquals(e.OriginalSource, Sections)) return; // not a list or inner tab
+        if (!ReferenceEquals(e.Source, Sections)) return; // not a list or inner tab
         ShowSectionInNav();
         ShowDriverChrome();
     }
@@ -102,15 +101,15 @@ public partial class MainWindow : Window
     private void ShowDriverChrome()
     {
         bool drivers = ReferenceEquals(Sections.SelectedItem, DriverSection);
-        HeaderButtons.Visibility = drivers ? Visibility.Visible : Visibility.Collapsed;
-        DriverStatus.Visibility = drivers ? Visibility.Visible : Visibility.Hidden;
+        HeaderButtons.IsVisible = drivers;
+        DriverStatus.IsVisible = drivers;
     }
 
-    private void Mini_Click(object sender, RoutedEventArgs e) => MiniMonitorWindow.Toggle();
+    private void Mini_Click(object? sender, RoutedEventArgs e) => MiniMonitorWindow.Toggle();
 
     // ---------- Inventory ----------
 
-    private async void Refresh_Click(object sender, RoutedEventArgs e) => await RefreshInventoryAsync();
+    private async void Refresh_Click(object? sender, RoutedEventArgs e) => await RefreshInventoryAsync();
 
     private async Task RefreshInventoryAsync()
     {
@@ -160,20 +159,16 @@ public partial class MainWindow : Window
     /// </summary>
     private void ApplyDefaultSort()
     {
-        SortAscending(InventoryGrid, DeviceColumn, nameof(InventoryItem.DisplayName));
-        SortAscending(UpdatesGrid, UpdateColumn, nameof(AvailableUpdate.Title));
-        SortAscending(HistoryGrid, HistoryDeviceColumn, nameof(DriverHistoryItem.DeviceName));
+        SortAscending(_inventoryView, nameof(InventoryItem.DisplayName));
+        SortAscending(_updatesView, nameof(AvailableUpdate.Title));
+        SortAscending(_historyView, nameof(DriverHistoryItem.DeviceName));
     }
 
-    private static void SortAscending(DataGrid grid, DataGridColumn column, string property)
+    /// <summary>Sorts a list by one property; the heading's arrow follows.</summary>
+    private static void SortAscending(DataGridCollectionView view, string property)
     {
-        var view = CollectionViewSource.GetDefaultView(grid.ItemsSource);
         view.SortDescriptions.Clear();
-        view.SortDescriptions.Add(new SortDescription(property, ListSortDirection.Ascending));
-
-        // The heading arrows are driven by each column's SortDirection.
-        foreach (var other in grid.Columns) other.SortDirection = null;
-        column.SortDirection = ListSortDirection.Ascending;
+        view.SortDescriptions.Add(DataGridSortDescription.FromPath(property));
     }
 
     private bool InventoryFilter(object obj)
@@ -189,7 +184,7 @@ public partial class MainWindow : Window
                 return false;
         }
 
-        var search = SearchBox.Text.Trim();
+        var search = (SearchBox.Text ?? "").Trim();
         return search.Length == 0
             || item.Name.Contains(search, StringComparison.CurrentCultureIgnoreCase)
             || item.Category.Contains(search, StringComparison.CurrentCultureIgnoreCase)
@@ -197,11 +192,11 @@ public partial class MainWindow : Window
             || item.Version.Contains(search, StringComparison.CurrentCultureIgnoreCase);
     }
 
-    private void Filter_Changed(object sender, RoutedEventArgs e) => _inventoryView?.Refresh();
+    private void Filter_Changed(object? sender, RoutedEventArgs e) => _inventoryView?.Refresh();
 
     // ---------- Scan ----------
 
-    private async void Scan_Click(object sender, RoutedEventArgs e) => await ScanAsync();
+    private async void Scan_Click(object? sender, RoutedEventArgs e) => await ScanAsync();
 
     private async Task ScanAsync()
     {
@@ -243,7 +238,7 @@ public partial class MainWindow : Window
         catch (Exception ex)
         {
             EndWork("Scan failed: " + UpdateService.Describe(ex));
-            MessageBox.Show(this,
+            await MessageBox.ShowAsync(this,
                 "The scan could not be completed. Check your internet connection and that the Windows Update " +
                 "service is enabled.\n\n" + UpdateService.Describe(ex),
                 "System Mania", MessageBoxButton.OK, MessageBoxImage.Warning);
@@ -252,16 +247,16 @@ public partial class MainWindow : Window
 
     // ---------- Details / release notes ----------
 
-    private void UpdatesGrid_SelectionChanged(object sender, SelectionChangedEventArgs e) =>
+    private void UpdatesGrid_SelectionChanged(object? sender, SelectionChangedEventArgs e) =>
         ShowDetails(UpdatesGrid.SelectedItem as AvailableUpdate);
 
     private void ShowDetails(AvailableUpdate? update)
     {
-        DetailFacts.Inlines.Clear();
+        DetailFacts.Inlines!.Clear();
         DetailLinks.Children.Clear();
         DetailNotes.Text = "";
-        DetailWarning.Visibility = Visibility.Collapsed;
-        HideUpdateButton.Visibility = Visibility.Collapsed;
+        DetailWarning.IsVisible = false;
+        HideUpdateButton.IsVisible = false;
 
         if (update == null)
         {
@@ -271,7 +266,7 @@ public partial class MainWindow : Window
 
         if (update.InstalledBefore is DateTime before)
         {
-            DetailWarning.Visibility = Visibility.Visible;
+            DetailWarning.IsVisible = true;
             DetailWarning.Text =
                 $"Windows installed this update successfully on {before:d MMMM yyyy} at {before:HH:mm}, but is offering " +
                 "it again, so it did not stay installed. This usually happens when the PC already has a newer " +
@@ -280,7 +275,7 @@ public partial class MainWindow : Window
         }
         if (update.UpdateId.Length > 0)
         {
-            HideUpdateButton.Visibility = Visibility.Visible;
+            HideUpdateButton.IsVisible = true;
             HideUpdateButton.Content = update.IsHidden ? "Show this update again" : "Hide this update";
         }
 
@@ -313,10 +308,10 @@ public partial class MainWindow : Window
 
     // ---------- Inventory row details / manufacturer link ----------
 
-    private void InventoryGrid_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    private void InventoryGrid_SelectionChanged(object? sender, SelectionChangedEventArgs e)
     {
         var item = InventoryGrid.SelectedItem as InventoryItem;
-        SupportButton.Visibility = Visibility.Collapsed;
+        SupportButton.IsVisible = false;
         if (item == null)
         {
             InventoryHint.Text = "Select a row to see where its updates come from.";
@@ -342,13 +337,13 @@ public partial class MainWindow : Window
         if (item.SupportUrl.Length > 0)
         {
             SupportButton.Content = item.SupportLabel;
-            SupportButton.ToolTip = item.SupportUrl;
+            ToolTip.SetTip(SupportButton, item.SupportUrl);
             SupportButton.Tag = item.SupportUrl;
-            SupportButton.Visibility = Visibility.Visible;
+            SupportButton.IsVisible = true;
         }
     }
 
-    private void Support_Click(object sender, RoutedEventArgs e)
+    private void Support_Click(object? sender, RoutedEventArgs e)
     {
         if (SupportButton.Tag is not string url ||
             !Uri.TryCreate(url, UriKind.Absolute, out var uri) || uri.Scheme != Uri.UriSchemeHttps) return;
@@ -385,7 +380,7 @@ public partial class MainWindow : Window
               "System Mania does not flash these itself. Apply them with the manufacturer's update tool or instructions."
             : "No manufacturer packages could be downloaded.";
         if (problems.Count > 0) message += "\n\n" + string.Join("\n", problems);
-        MessageBox.Show(this, message, "System Mania", MessageBoxButton.OK,
+        await MessageBox.ShowAsync(this, message, "System Mania", MessageBoxButton.OK,
             problems.Count > 0 ? MessageBoxImage.Warning : MessageBoxImage.Information);
 
         if (ok > 0)
@@ -398,11 +393,11 @@ public partial class MainWindow : Window
     private void AddFact(string label, string value)
     {
         if (string.IsNullOrWhiteSpace(value)) return;
-        if (DetailFacts.Inlines.Count > 0) DetailFacts.Inlines.Add(new LineBreak());
+        if (DetailFacts.Inlines!.Count > 0) DetailFacts.Inlines!.Add(new LineBreak());
         var caption = new Run(label + ":  ");
-        caption.SetResourceReference(TextElement.ForegroundProperty, "Muted"); // follows light/dark switches
-        DetailFacts.Inlines.Add(caption);
-        DetailFacts.Inlines.Add(new Run(value));
+        caption.UseResource(TextElement.ForegroundProperty, "Muted"); // follows light/dark switches
+        DetailFacts.Inlines!.Add(caption);
+        DetailFacts.Inlines!.Add(new Run(value));
     }
 
     private void AddLink(string label, string url)
@@ -410,39 +405,35 @@ public partial class MainWindow : Window
         if (!Uri.TryCreate(url, UriKind.Absolute, out var uri) ||
             (uri.Scheme != Uri.UriSchemeHttps && uri.Scheme != Uri.UriSchemeHttp)) return;
 
-        var link = new Hyperlink(new Run(label)) 
-        {
-            ToolTip = url,
-        };
-        link.SetResourceReference(TextElement.ForegroundProperty, "Link"); // follows light/dark switches
+        var link = new Button { Content = new TextBlock { Text = label }, Classes = { "link" }, Margin = new Thickness(0, 0, 0, 6), [ToolTip.TipProperty] = url };
         link.Click += (_, _) =>
         {
             try { Process.Start(new ProcessStartInfo(uri.AbsoluteUri) { UseShellExecute = true }); }
             catch (Exception ex) { StatusText.Text = "Could not open the link: " + ex.Message; }
         };
-        DetailLinks.Children.Add(new TextBlock(link) { Margin = new Thickness(0, 0, 0, 6) });
+        DetailLinks.Children.Add(link);
     }
 
     // ---------- Install ----------
 
-    private void SelectAll_Click(object sender, RoutedEventArgs e)
+    private void SelectAll_Click(object? sender, RoutedEventArgs e)
     {
         // Only what is on screen: items hidden by the filter are left alone.
-        foreach (AvailableUpdate update in CollectionViewSource.GetDefaultView(_updates))
+        foreach (AvailableUpdate update in _updatesView)
             update.IsSelected = !update.State.StartsWith("Installed");
     }
 
-    private void SelectNone_Click(object sender, RoutedEventArgs e)
+    private void SelectNone_Click(object? sender, RoutedEventArgs e)
     {
         foreach (var update in _updates) update.IsSelected = false;
     }
 
-    private async void Install_Click(object sender, RoutedEventArgs e)
+    private async void Install_Click(object? sender, RoutedEventArgs e)
     {
         var selected = _updates.Where(u => u.IsSelected).ToList();
         if (selected.Count == 0)
         {
-            MessageBox.Show(this, "Tick the updates you want to install first.", "System Mania",
+            await MessageBox.ShowAsync(this, "Tick the updates you want to install first.", "System Mania",
                 MessageBoxButton.OK, MessageBoxImage.Information);
             return;
         }
@@ -455,7 +446,7 @@ public partial class MainWindow : Window
 
         if (!UpdateService.IsElevated)
         {
-            var answer = MessageBox.Show(this,
+            var answer = await MessageBox.ShowAsync(this,
                 "Installing drivers and firmware needs administrator rights.\n\n" +
                 "Restart System Mania as administrator now? It will scan again and you can then choose your updates.",
                 "System Mania", MessageBoxButton.YesNo, MessageBoxImage.Question);
@@ -464,7 +455,7 @@ public partial class MainWindow : Window
         }
 
         bool anyFirmware = selected.Any(u => u.IsFirmware);
-        var confirm = MessageBox.Show(this,
+        var confirm = await MessageBox.ShowAsync(this,
             $"Download and install {selected.Count} update(s)?\n\n" +
             string.Join("\n", selected.Take(8).Select(u => "  •  " + u.Title)) +
             (selected.Count > 8 ? $"\n  …and {selected.Count - 8} more" : "") +
@@ -498,7 +489,7 @@ public partial class MainWindow : Window
             summary += "\n\nNote: Windows did not create a restore point (System Protection may be turned off).";
         if (outcome.RebootRequired)
             summary += "\n\nRestart your PC to finish applying the updates.";
-        MessageBox.Show(this, summary, "System Mania", MessageBoxButton.OK,
+        await MessageBox.ShowAsync(this, summary, "System Mania", MessageBoxButton.OK,
             outcome.Failed > 0 ? MessageBoxImage.Warning : MessageBoxImage.Information);
 
         await RefreshInventoryAsync();
@@ -515,7 +506,7 @@ public partial class MainWindow : Window
                 Verb = "runas",
                 Arguments = "--scan",
             });
-            Application.Current.Shutdown();
+            App.Quit();
         }
         catch (Win32Exception)
         {
@@ -538,18 +529,18 @@ public partial class MainWindow : Window
         int hidden = _updates.Count(u => u.IsHidden);
         UpdatesTab.Header = $"Available updates ({_updates.Count - hidden})";
         ShowHiddenUpdates.Content = $"Show updates I have hidden ({hidden})";
-        ShowHiddenUpdates.Visibility = hidden > 0 ? Visibility.Visible : Visibility.Collapsed;
+        ShowHiddenUpdates.IsVisible = hidden > 0;
         if (hidden == 0) ShowHiddenUpdates.IsChecked = false;
     }
 
-    private void HideUpdate_Click(object sender, RoutedEventArgs e)
+    private void HideUpdate_Click(object? sender, RoutedEventArgs e)
     {
         if (UpdatesGrid.SelectedItem is not AvailableUpdate update) return;
         bool hide = !update.IsHidden;
         HiddenUpdates.Set(update.UpdateId, hide);
         if (hide) update.IsSelected = false; // a hidden update must not be installed by accident
         ShowUpdatesSummary();
-        CollectionViewSource.GetDefaultView(_updates).Refresh();
+        _updatesView.Refresh();
         if (UpdatesGrid.SelectedItem == null) ShowDetails(null); else ShowDetails(update);
         ShowUpdatesEmptyText();
         StatusText.Text = hide
@@ -557,9 +548,9 @@ public partial class MainWindow : Window
             : $"“{update.Title}” is listed again.";
     }
 
-    private void UpdatesFilter_Changed(object sender, RoutedEventArgs e)
+    private void UpdatesFilter_Changed(object? sender, RoutedEventArgs e)
     {
-        CollectionViewSource.GetDefaultView(_updates).Refresh();
+        _updatesView.Refresh();
         // Hidden items must not be installed by accident.
         if (HideWindowsUpdate.IsChecked == true)
             foreach (var update in _updates.Where(u => !u.IsManufacturer)) update.IsSelected = false;
@@ -570,8 +561,8 @@ public partial class MainWindow : Window
     /// <summary>Explains an empty updates list: not scanned yet, nothing found, or all filtered out.</summary>
     private void ShowUpdatesEmptyText()
     {
-        int shown = CollectionViewSource.GetDefaultView(_updates).Cast<object>().Count();
-        UpdatesEmptyText.Visibility = shown == 0 ? Visibility.Visible : Visibility.Collapsed;
+        int shown = _updatesView.Cast<object>().Count();
+        UpdatesEmptyText.IsVisible = shown == 0;
         UpdatesEmptyText.Text =
             !_scanned ? "Select “Scan for updates” to check for newer drivers and firmware."
             : _updates.Count == 0 ? "No driver or firmware updates were found for this PC."
@@ -603,17 +594,17 @@ public partial class MainWindow : Window
     private bool HistoryFilter(object obj) =>
         HistoryShowAll.IsChecked == true || ((DriverHistoryItem)obj).HasUpdates;
 
-    private void HistoryFilter_Changed(object sender, RoutedEventArgs e)
+    private void HistoryFilter_Changed(object? sender, RoutedEventArgs e)
     {
-        CollectionViewSource.GetDefaultView(_history).Refresh();
+        _historyView.Refresh();
         UpdateHistorySummary();
     }
 
     private void UpdateHistorySummary()
     {
-        int shown = CollectionViewSource.GetDefaultView(_history).Cast<object>().Count();
+        int shown = _historyView.Cast<object>().Count();
         HistoryTab.Header = $"Update history ({_history.Count(h => h.HasUpdates)})";
-        HistoryEmptyText.Visibility = shown == 0 ? Visibility.Visible : Visibility.Collapsed;
+        HistoryEmptyText.IsVisible = shown == 0;
         HistoryEmptyText.Text = _history.Count == 0
             ? "No driver installations have been recorded yet."
             : "No driver updates have been recorded yet. Windows keeps only a short log of driver " +
@@ -621,7 +612,7 @@ public partial class MainWindow : Window
         if (HistoryGrid.SelectedItem == null) ShowHistory(null);
     }
 
-    private void HistoryGrid_SelectionChanged(object sender, SelectionChangedEventArgs e) =>
+    private void HistoryGrid_SelectionChanged(object? sender, SelectionChangedEventArgs e) =>
         ShowHistory(HistoryGrid.SelectedItem as DriverHistoryItem);
 
     private void ShowHistory(DriverHistoryItem? item)
@@ -653,12 +644,12 @@ public partial class MainWindow : Window
         var hardwareIds = await Task.Run(() => DriverRollback.HardwareIdsOf(item.DeviceIds));
         if (hardwareIds.Count == 0)
         {
-            MessageBox.Show(this, $"{item.DeviceName} is not connected at the moment, so its driver cannot be changed.",
+            await MessageBox.ShowAsync(this, $"{item.DeviceName} is not connected at the moment, so its driver cannot be changed.",
                 "System Mania", MessageBoxButton.OK, MessageBoxImage.Information);
             return;
         }
 
-        var confirm = MessageBox.Show(this,
+        var confirm = await MessageBox.ShowAsync(this,
             $"Install version {step.Version} of the driver for:\n\n    {item.DeviceName}\n\n" +
             $"It replaces version {item.CurrentVersion}. The device stops for a moment while its driver is " +
             "changed – the screen may go blank, or a connection may drop – and a restart may be needed.\n\n" +
@@ -683,7 +674,7 @@ public partial class MainWindow : Window
         if (!result.Succeeded)
         {
             EndWork("The driver was not changed.");
-            MessageBox.Show(this, $"Version {step.Version} could not be installed.\n\n{result.Error}",
+            await MessageBox.ShowAsync(this, $"Version {step.Version} could not be installed.\n\n{result.Error}",
                 "System Mania", MessageBoxButton.OK, MessageBoxImage.Warning);
             return;
         }
@@ -691,7 +682,7 @@ public partial class MainWindow : Window
         DriverHistory.RecordAppInstall(DriverHistory.RollbackTitle + step.Version, "", item.DeviceName,
             startedUtc, DateTime.UtcNow);
         EndWork($"Version {step.Version} installed for {item.DeviceName}.");
-        MessageBox.Show(this,
+        await MessageBox.ShowAsync(this,
             $"Version {step.Version} is now installed for {item.DeviceName}." +
             (result.RestartNeeded ? "\n\nRestart the PC to finish the change." : "") +
             (result.RestorePointMade ? "" : "\n\nWindows did not create a restore point (it limits how often one can be made)."),
@@ -702,22 +693,22 @@ public partial class MainWindow : Window
     }
 
     /// <summary>One entry in the history pane: when, what changed, and which driver package.</summary>
-    private UIElement BuildHistoryStep(DriverHistoryItem item, HistoryStep step)
+    private Control BuildHistoryStep(DriverHistoryItem item, HistoryStep step)
     {
         var panel = new StackPanel();
 
-        var heading = new TextBlock { FontWeight = FontWeights.SemiBold };
-        heading.SetResourceReference(TextBlock.ForegroundProperty, "Ink");
-        heading.Inlines.Add(new Run(step.When.ToString("d MMM yyyy, HH:mm") + "    "));
+        var heading = new TextBlock { FontWeight = FontWeight.SemiBold };
+        heading.UseResource(TextBlock.ForegroundProperty, "Ink");
+        heading.Inlines!.Add(new Run(step.When.ToString("d MMM yyyy, HH:mm") + "    "));
         var kind = new Run(!step.Succeeded ? "Failed" : step.IsRollback ? "Rolled back"
             : step.IsUpdate ? "Updated" : "Installed");
-        kind.SetResourceReference(TextElement.ForegroundProperty,
+        kind.UseResource(TextElement.ForegroundProperty,
             !step.Succeeded ? "Warn" : step.IsUpdate ? "Good" : "Muted");
-        heading.Inlines.Add(kind);
+        heading.Inlines!.Add(kind);
         panel.Children.Add(heading);
 
         var change = new TextBlock { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 0) };
-        change.SetResourceReference(TextBlock.ForegroundProperty, "Ink");
+        change.UseResource(TextBlock.ForegroundProperty, "Ink");
         change.Text = !step.Succeeded ? $"Version {step.Version} could not be installed ({step.Status})"
             : step.IsUpdate && step.PreviousVersion == step.Version ? $"Version {step.Version} reinstalled"
             : step.IsUpdate ? $"{step.PreviousVersion}  →  {step.Version}"
@@ -727,14 +718,14 @@ public partial class MainWindow : Window
         if (step.ViaSystemMania)
         {
             var note = new TextBlock { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 0) };
-            note.SetResourceReference(TextBlock.ForegroundProperty, "Link");
+            note.UseResource(TextBlock.ForegroundProperty, "Link");
             note.Text = step.IsRollback ? "Earlier version installed using System Mania"
                 : "Updated using System Mania" + (step.UpdateTitle.Length > 0 ? $" – {step.UpdateTitle}" : "");
             panel.Children.Add(note);
         }
 
         var facts = new TextBlock { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 0) };
-        facts.SetResourceReference(TextBlock.ForegroundProperty, "Muted");
+        facts.UseResource(TextBlock.ForegroundProperty, "Muted");
         facts.Text = string.Join("   ·   ", new[]
         {
             step.Provider,
@@ -749,11 +740,11 @@ public partial class MainWindow : Window
             var button = new Button
             {
                 Content = $"Install version {step.Version}",
-                Style = (Style)FindResource("FlatButton"),
+                Classes = { "flat" },
                 Padding = new Thickness(12, 5, 12, 5),
                 Margin = new Thickness(0, 8, 0, 0),
                 HorizontalAlignment = HorizontalAlignment.Left,
-                ToolTip = "Windows still holds this version, so it can be put back in place of the current one.",
+                [ToolTip.TipProperty] = "Windows still holds this version, so it can be put back in place of the current one.",
             };
             button.Click += async (_, _) => await InstallEarlierVersionAsync(item, step);
             panel.Children.Add(button);
@@ -766,7 +757,7 @@ public partial class MainWindow : Window
             Margin = new Thickness(0, 0, 0, 12),
             BorderThickness = new Thickness(0, 0, 0, 1),
         };
-        card.SetResourceReference(Border.BorderBrushProperty, "Line");
+        card.UseResource(Border.BorderBrushProperty, "Line");
         return card;
     }
 
@@ -778,7 +769,7 @@ public partial class MainWindow : Window
         _busy = true;
         HeaderButtons.IsEnabled = false;
         InstallBar.IsEnabled = false;
-        Progress.Visibility = Visibility.Visible;
+        Progress.IsVisible = true;
         StatusText.Text = status;
         return true;
     }
@@ -788,7 +779,7 @@ public partial class MainWindow : Window
         _busy = false;
         HeaderButtons.IsEnabled = true;
         InstallBar.IsEnabled = true;
-        Progress.Visibility = Visibility.Collapsed;
+        Progress.IsVisible = false;
         StatusText.Text = status;
     }
 }

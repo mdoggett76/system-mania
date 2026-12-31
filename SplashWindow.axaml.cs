@@ -1,5 +1,9 @@
-using System.Windows;
-using System.Windows.Threading;
+using Avalonia.Controls;
+using Avalonia;
+using Avalonia.Interactivity;
+using Avalonia.Layout;
+using Avalonia.Media;
+using Avalonia.Threading;
 
 namespace SystemMania;
 
@@ -110,10 +114,10 @@ public partial class SplashWindow : Window
     }
 
     /// <summary>Safe to call from any thread.</summary>
-    public void SetStatus(string text) => Dispatcher.Invoke(() => StatusText.Text = text);
+    public void SetStatus(string text) => Dispatcher.UIThread.Invoke(() => StatusText.Text = text);
 
     /// <summary>A percentage, or null for "busy, amount unknown". Safe to call from any thread.</summary>
-    public void SetProgress(int? percent) => Dispatcher.Invoke(() =>
+    public void SetProgress(int? percent) => Dispatcher.UIThread.Invoke(() =>
     {
         Progress.IsIndeterminate = percent == null;
         if (percent is int value) Progress.Value = value;

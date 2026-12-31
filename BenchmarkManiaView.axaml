@@ -1,8 +1,7 @@
-<UserControl x:Class="SystemMania.BenchmarkManiaView"
-             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+<local:ManiaPage x:Class="SystemMania.BenchmarkManiaView"
+             xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             xmlns:local="clr-namespace:SystemMania"
-             Foreground="{DynamicResource Ink}">
+             xmlns:local="using:SystemMania">
     <Grid>
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
@@ -12,20 +11,20 @@
 
         <!-- What to run -->
         <StackPanel Orientation="Horizontal">
-            <Button x:Name="RunButton" Content="Run benchmark" Style="{StaticResource PrimaryButton}" Click="Run_Click"/>
-            <Button x:Name="CancelButton" Content="Cancel" Style="{StaticResource FlatButton}" Margin="10,0,0,0"
-                    Visibility="Collapsed" Click="Cancel_Click"/>
+            <Button x:Name="RunButton" Content="Run benchmark" Classes="primary" Click="Run_Click"/>
+            <Button x:Name="CancelButton" Content="Cancel" Classes="flat" Margin="10,0,0,0"
+                    IsVisible="False" Click="Cancel_Click"/>
             <CheckBox x:Name="CpuCheck" Content="CPU" IsChecked="True" Margin="22,0,0,0" VerticalAlignment="Center"/>
             <CheckBox x:Name="MemoryCheck" Content="Memory" IsChecked="True" Margin="16,0,0,0" VerticalAlignment="Center"/>
             <CheckBox x:Name="GpuCheck" Content="GPU" IsChecked="True" Margin="16,0,0,0" VerticalAlignment="Center"/>
-            <ComboBox x:Name="GpuChoice" Width="320" Margin="10,0,0,0" DisplayMemberPath="Display"/>
+            <ComboBox x:Name="GpuChoice" Width="320" Margin="10,0,0,0" DisplayMemberBinding="{ReflectionBinding Display}"/>
         </StackPanel>
         <StackPanel Grid.Row="1" Margin="0,10,0,12">
             <TextBlock x:Name="RunStatus" Foreground="{DynamicResource Muted}" TextWrapping="Wrap"
                        Text="A run takes about half a minute. For results you can compare, close other programs and keep the PC on mains power each time."/>
             <ProgressBar x:Name="RunProgress" Height="6" Margin="0,8,0,0" Minimum="0" Maximum="1"
-                         Visibility="Collapsed" Foreground="{DynamicResource Accent}"
-                         Background="{DynamicResource Track}" BorderThickness="0"/>
+                         IsVisible="False" Foreground="{DynamicResource Accent}"
+                         Background="{DynamicResource Track}"/>
         </StackPanel>
 
         <Grid Grid.Row="2">
@@ -49,13 +48,13 @@
                 <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="0,0,0,8">
                     <TextBlock Text="RUN HISTORY" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource Muted}"
                                VerticalAlignment="Center" Margin="0,0,14,0"/>
-                    <RadioButton x:Name="HistoryAsList" Content="List" Style="{StaticResource Segment}" IsChecked="True"
-                                 GroupName="BenchmarkHistory" Checked="HistoryView_Changed"/>
-                    <RadioButton x:Name="HistoryAsGraph" Content="Graph" Style="{StaticResource Segment}" Margin="6,0,0,0"
-                                 GroupName="BenchmarkHistory" Checked="HistoryView_Changed"/>
+                    <RadioButton x:Name="HistoryAsList" Content="List" Classes="segment" IsChecked="True"
+                                 GroupName="BenchmarkHistory" IsCheckedChanged="HistoryView_Changed"/>
+                    <RadioButton x:Name="HistoryAsGraph" Content="Graph" Classes="segment" Margin="6,0,0,0"
+                                 GroupName="BenchmarkHistory" IsCheckedChanged="HistoryView_Changed"/>
                 </StackPanel>
                 <Grid>
-                <Border x:Name="HistoryGraph" Style="{StaticResource Card}" Visibility="Collapsed">
+                <Border x:Name="HistoryGraph" Classes="card" IsVisible="False">
                     <DockPanel>
                         <TextBlock x:Name="HistoryLegend" DockPanel.Dock="Top" TextWrapping="Wrap" Margin="0,0,0,6"/>
                         <TextBlock x:Name="HistoryNote" DockPanel.Dock="Bottom" TextWrapping="Wrap" FontSize="12"
@@ -63,7 +62,7 @@
                         <local:LineChart x:Name="HistoryChart" ZeroBased="False" ShowDots="True" Unit="%" MinHeight="80"/>
                     </DockPanel>
                 </Border>
-                <DataGrid x:Name="RunsGrid" AutoGenerateColumns="False" IsReadOnly="True" SelectionMode="Single"
+                <DataGrid x:Name="RunsGrid" x:DataType="local:BenchmarkRun"
                           SelectionChanged="RunsGrid_SelectionChanged">
                     <DataGrid.Columns>
                         <DataGridTextColumn Header="Run" Binding="{Binding WhenText}" Width="140"/>
@@ -79,15 +78,15 @@
                            Text="No benchmark has been run yet. Run one now to set a baseline, then again after driver updates to see what changed."/>
                 </Grid>
                 </DockPanel>
-                <Border Grid.Row="2" Style="{StaticResource Card}">
+                <Border Grid.Row="2" Classes="card">
                     <ScrollViewer VerticalScrollBarVisibility="Auto">
                         <StackPanel>
                             <TextBlock Text="RUN DETAILS" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource Muted}"/>
                             <TextBlock x:Name="DetailTitle" FontSize="16" FontWeight="SemiBold" TextWrapping="Wrap"
                                        Margin="0,6,0,8" Text="Select a run to see its details."/>
                             <StackPanel x:Name="DetailPanel"/>
-                            <Button x:Name="DeleteButton" Content="Delete this run" Style="{StaticResource FlatButton}"
-                                    Padding="12,5" Margin="0,10,0,0" HorizontalAlignment="Left" Visibility="Collapsed"
+                            <Button x:Name="DeleteButton" Content="Delete this run" Classes="flat"
+                                    Padding="12,5" Margin="0,10,0,0" HorizontalAlignment="Left" IsVisible="False"
                                     Click="Delete_Click"/>
                         </StackPanel>
                     </ScrollViewer>
@@ -95,4 +94,4 @@
             </Grid>
         </Grid>
     </Grid>
-</UserControl>
+</local:ManiaPage>

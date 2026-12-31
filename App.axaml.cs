@@ -1,64 +1,76 @@
+using Avalonia.Controls;
+using Avalonia.Controls.ApplicationLifetimes;
+using Avalonia.Controls.Primitives;
+using Avalonia.Markup.Xaml;
 using System.IO;
 using System.Text;
-using System.Windows;
+using Avalonia;
+using Avalonia.Interactivity;
+using Avalonia.Layout;
+using Avalonia.Media;
+using Avalonia.Threading;
 
 namespace SystemMania;
 
-public class App : Application
+public partial class App : Application
 {
-    protected override async void OnStartup(StartupEventArgs e)
+    private static IClassicDesktopStyleApplicationLifetime? Desktop => Current?.ApplicationLifetime as IClassicDesktopStyleApplicationLifetime;
+
+    /// <summary>The main window, once it is open.</summary>
+    public static Window? Main => Desktop?.MainWindow;
+
+    public static IReadOnlyList<Window> OpenWindows => Desktop?.Windows.ToList() ?? new();
+
+    public static void Quit() => Desktop?.Shutdown();
+
+    public override void Initialize()
     {
-        base.OnStartup(e);
-
-        // SystemMania.exe --report <file> : write the inventory and available updates to a text file, no window.
-        int reportIndex = Array.IndexOf(e.Args, "--report");
-        if (reportIndex >= 0 && reportIndex + 1 < e.Args.Length)
+        AvaloniaXamlLoader.Load(this);
+        // A list too narrow for its columns gets a scroll bar, rather than squeezing the fixed columns to nothing.
+        TemplatedControl.TemplateAppliedEvent.AddClassHandler<DataGrid>((grid, _) =>
         {
-            ShutdownMode = ShutdownMode.OnExplicitShutdown;
-            int exitCode = WriteReport(e.Args[reportIndex + 1]);
-            Shutdown(exitCode);
-            return;
-        }
+            foreach (var column in grid.Columns)
+                if (column.Width.IsAbsolute) column.MinWidth = Math.Max(column.MinWidth, Math.Min(column.Width.Value, 150));
+                else column.MinWidth = Math.Max(column.MinWidth, 110);
+        });
+    }
 
-        // SystemMania.exe --install-driver <request file> : the elevated copy the app starts to put
-        // an earlier driver version back. No window; the result goes to the file the request names.
-        int helperIndex = Array.IndexOf(e.Args, DriverRollback.HelperSwitch);
-        if (helperIndex >= 0 && helperIndex + 1 < e.Args.Length)
-        {
-            ShutdownMode = ShutdownMode.OnExplicitShutdown;
-            int exitCode = await Task.Run(() => DriverRollback.RunHelper(e.Args[helperIndex + 1]));
-            Shutdown(exitCode);
-            return;
-        }
+    public override void OnFrameworkInitializationCompleted()
+    {
+        if (Desktop is { } desktop) Start(desktop, desktop.Args ?? Array.Empty<string>());
+        base.OnFrameworkInitializationCompleted();
+    }
 
-        DispatcherUnhandledException += (_, args) =>
+    private async void Start(IClassicDesktopStyleApplicationLifetime desktop, string[] args)
+    {
+        Dispatcher.UIThread.UnhandledException += (_, problem) =>
         {
-            MessageBox.Show(args.Exception.Message, "System Mania", MessageBoxButton.OK, MessageBoxImage.Error);
-            args.Handled = true;
+            problem.Handled = true;
+            _ = MessageBox.ShowAsync(Main, problem.Exception.Message, "System Mania", MessageBoxButton.OK, MessageBoxImage.Error);
         };
 
         // The saved theme (following Windows by default). "--theme dark", "--theme aqua" … overrides it for this run.
-        int themeIndex = Array.IndexOf(e.Args, "--theme");
-        Theme.Initialize(this, themeIndex >= 0 && themeIndex + 1 < e.Args.Length ? e.Args[themeIndex + 1] : null);
+        int themeIndex = Array.IndexOf(args, "--theme");
+        Theme.Initialize(this, themeIndex >= 0 && themeIndex + 1 < args.Length ? args[themeIndex + 1] : null);
 
         // The other Mania programs can see that System Mania is here. It is no trouble when this can't be written.
         _ = Task.Run(() => new Mania.Common.Suite.ManiaSuite(Mania.Common.Suite.SharedFolder.Default).Register(
             "system-mania", "System Mania", typeof(App).Assembly.GetName().Version?.ToString(3) ?? "", Environment.ProcessPath ?? ""));
 
         // The splash screen closing must not end the app before the main window exists.
-        ShutdownMode = ShutdownMode.OnExplicitShutdown;
+        desktop.ShutdownMode = ShutdownMode.OnExplicitShutdown;
         var splash = new SplashWindow();
         splash.Show();
         var shown = System.Diagnostics.Stopwatch.StartNew();
 
         // --scan is passed when the app relaunches itself as administrator; it has just been
         // through the update check, so go straight to work.
-        bool autoScan = e.Args.Contains("--scan");
+        bool autoScan = args.Contains("--scan");
         if (!autoScan)
         {
             if (await AppUpdater.CheckAndApplyAsync(splash.SetStatus, splash.SetProgress))
             {
-                Shutdown();
+                desktop.Shutdown();
                 return;
             }
             await Task.Delay(900); // keep the update result readable
@@ -84,16 +96,16 @@ public class App : Application
         var remaining = MinimumSplashTime - shown.Elapsed;
         if (!autoScan && remaining > TimeSpan.Zero) await Task.Delay(remaining);
         var window = new MainWindow(autoScan, machine, items);
-        MainWindow = window;
+        desktop.MainWindow = window;
         window.Show();
         splash.Close();
-        ShutdownMode = ShutdownMode.OnMainWindowClose;
+        desktop.ShutdownMode = ShutdownMode.OnMainWindowClose;
     }
 
     /// <summary>The shortest time the splash screen stays up on a normal start.</summary>
     private static readonly TimeSpan MinimumSplashTime = TimeSpan.FromSeconds(7);
 
-    private static int WriteReport(string path)
+    public static int WriteReport(string path)
     {
         var text = new StringBuilder();
         int exitCode = 0;

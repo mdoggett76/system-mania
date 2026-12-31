@@ -1,33 +1,33 @@
-<UserControl x:Class="SystemMania.PerformanceManiaView"
-             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+<local:ManiaPage x:Class="SystemMania.PerformanceManiaView"
+             xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             Foreground="{DynamicResource Ink}">
+             xmlns:local="using:SystemMania">
     <DockPanel>
         <!-- Shown when Windows was not allowed to give System Mania administrator rights -->
-        <Border x:Name="AdminBanner" DockPanel.Dock="Top" Style="{StaticResource Card}" Padding="14,9" Margin="0,0,0,10"
-                Visibility="Collapsed">
+        <Border x:Name="AdminBanner" DockPanel.Dock="Top" Classes="card" Padding="14,9" Margin="0,0,0,10"
+                IsVisible="False">
             <DockPanel>
-                <Button DockPanel.Dock="Right" Content="Restart as administrator" Style="{StaticResource FlatButton}"
+                <Button DockPanel.Dock="Right" Content="Restart as administrator" Classes="flat"
                         Padding="12,5" Margin="12,0,0,0" Click="RestartAsAdmin_Click"/>
                 <TextBlock Foreground="{DynamicResource Warn}" TextWrapping="Wrap" VerticalAlignment="Center"
                            Text="System Mania is running without administrator rights. You can look at everything here, but changes to services, to programs that start for every user and to system-wide registry entries will be refused."/>
             </DockPanel>
         </Border>
 
-        <TabControl x:Name="Tabs" Background="Transparent" BorderThickness="0" Padding="0,10,0,0"
+        <TabControl x:Name="Tabs" Background="Transparent" Padding="0,10,0,0"
                     SelectionChanged="Tabs_SelectionChanged">
 
             <!-- Everything on one screen, and the recommendations -->
             <TabItem x:Name="DashboardTab" Header="Dashboard" Padding="16,7">
                 <Grid>
                     <DockPanel x:Name="DashboardView">
-                        <Border DockPanel.Dock="Top" Style="{StaticResource Card}" Padding="18,14" Margin="0,0,0,12">
+                        <Border DockPanel.Dock="Top" Classes="card" Padding="18,14" Margin="0,0,0,12">
                             <DockPanel>
                                 <Button x:Name="DashRefreshButton" DockPanel.Dock="Right" Content="Check again"
-                                        Style="{StaticResource FlatButton}" Padding="14,7" Margin="10,0,0,0"
+                                        Classes="flat" Padding="14,7" Margin="10,0,0,0"
                                         VerticalAlignment="Center" Click="RefreshDashboard_Click"/>
                                 <Button x:Name="DashRecommendButton" DockPanel.Dock="Right" Content="View recommendations"
-                                        Style="{StaticResource PrimaryButton}" Margin="14,0,0,0" IsEnabled="False"
+                                        Classes="primary" Margin="14,0,0,0" IsEnabled="False"
                                         VerticalAlignment="Center" Click="ViewRecommendations_Click"/>
                                 <StackPanel VerticalAlignment="Center">
                                     <TextBlock x:Name="DashHeadline" FontSize="20" FontWeight="SemiBold" TextWrapping="Wrap"/>
@@ -40,24 +40,24 @@
                         </ScrollViewer>
                     </DockPanel>
 
-                    <DockPanel x:Name="RecommendView" Visibility="Collapsed">
+                    <DockPanel x:Name="RecommendView" IsVisible="False">
                         <DockPanel DockPanel.Dock="Top" Margin="0,0,0,10">
-                            <Button DockPanel.Dock="Left" Content="←  Dashboard" Style="{StaticResource FlatButton}"
+                            <Button DockPanel.Dock="Left" Content="←  Dashboard" Classes="flat"
                                     Padding="14,7" Margin="0,0,10,0" Click="BackToDashboard_Click"/>
                             <Button x:Name="RecApplyButton" DockPanel.Dock="Left" Content="Apply changes"
-                                    Style="{StaticResource PrimaryButton}" Margin="0,0,10,0" IsEnabled="False"
+                                    Classes="primary" Margin="0,0,10,0" IsEnabled="False"
                                     Click="ApplyRecommendations_Click"/>
-                            <Button DockPanel.Dock="Right" Content="Untick all" Style="{StaticResource FlatButton}"
+                            <Button DockPanel.Dock="Right" Content="Untick all" Classes="flat"
                                     Padding="12,7" Margin="8,0,0,0" Click="TickNone_Click"/>
-                            <Button DockPanel.Dock="Right" Content="Tick all" Style="{StaticResource FlatButton}"
+                            <Button DockPanel.Dock="Right" Content="Tick all" Classes="flat"
                                     Padding="12,7" Margin="8,0,0,0" Click="TickAll_Click"/>
-                            <Button DockPanel.Dock="Right" Content="Recommended only" Style="{StaticResource FlatButton}"
+                            <Button DockPanel.Dock="Right" Content="Recommended only" Classes="flat"
                                     Padding="12,7" Margin="8,0,0,0" Click="TickRecommended_Click"
-                                    ToolTip="Tick what System Mania recommends and untick the optional changes"/>
+                                    ToolTip.Tip="Tick what System Mania recommends and untick the optional changes"/>
                             <TextBlock x:Name="RecNote" Foreground="{DynamicResource Muted}" VerticalAlignment="Center"
                                        TextWrapping="Wrap"/>
                         </DockPanel>
-                        <Border Style="{StaticResource Card}">
+                        <Border Classes="card">
                             <ScrollViewer VerticalScrollBarVisibility="Auto">
                                 <StackPanel x:Name="RecPanel" Margin="0,0,10,0"/>
                             </ScrollViewer>
@@ -74,10 +74,10 @@
                         <RowDefinition Height="Auto"/>
                         <RowDefinition Height="*"/>
                     </Grid.RowDefinitions>
-                    <Border Style="{StaticResource Card}" Padding="14,10">
+                    <Border Classes="card" Padding="14,10">
                         <DockPanel>
                             <Button x:Name="DelayButton" DockPanel.Dock="Right" Content="Remove the delay"
-                                    Style="{StaticResource PrimaryButton}" Margin="14,0,0,0" VerticalAlignment="Center"
+                                    Classes="primary" Margin="14,0,0,0" VerticalAlignment="Center"
                                     Click="RemoveDelay_Click"/>
                             <StackPanel>
                                 <TextBlock x:Name="DelayTitle" FontWeight="SemiBold" TextWrapping="Wrap"/>
@@ -86,7 +86,7 @@
                         </DockPanel>
                     </Border>
                     <DockPanel Grid.Row="1" Margin="0,10,0,10">
-                        <Button DockPanel.Dock="Right" Content="Refresh" Style="{StaticResource FlatButton}" Padding="14,6"
+                        <Button DockPanel.Dock="Right" Content="Refresh" Classes="flat" Padding="14,6"
                                 Click="RefreshStartup_Click"/>
                         <TextBlock x:Name="StartupNote" Foreground="{DynamicResource Muted}" VerticalAlignment="Center"
                                    TextWrapping="Wrap" Text="Looking at what starts with Windows…"/>
@@ -97,7 +97,7 @@
                             <ColumnDefinition Width="12"/>
                             <ColumnDefinition Width="2*" MinWidth="320"/>
                         </Grid.ColumnDefinitions>
-                        <DataGrid x:Name="StartupGrid" SelectionChanged="StartupGrid_SelectionChanged">
+                        <DataGrid x:Name="StartupGrid" x:DataType="local:StartupItem" SelectionChanged="StartupGrid_SelectionChanged">
                             <DataGrid.Columns>
                                 <DataGridTextColumn Header="Name" Binding="{Binding Name}" Width="2*"/>
                                 <DataGridTextColumn Header="Type" Binding="{Binding Kind}" Width="110"/>
@@ -105,7 +105,7 @@
                                 <DataGridTextColumn Header="Advice" Binding="{Binding AdviceText}" Width="105"/>
                             </DataGrid.Columns>
                         </DataGrid>
-                        <Border Grid.Column="2" Style="{StaticResource Card}">
+                        <Border Grid.Column="2" Classes="card">
                             <ScrollViewer VerticalScrollBarVisibility="Auto">
                                 <StackPanel x:Name="StartupDetail"/>
                             </ScrollViewer>
@@ -122,7 +122,7 @@
                         <RowDefinition Height="*"/>
                     </Grid.RowDefinitions>
                     <DockPanel Margin="0,0,0,10">
-                        <Button DockPanel.Dock="Right" Content="Refresh" Style="{StaticResource FlatButton}" Padding="14,6"
+                        <Button DockPanel.Dock="Right" Content="Refresh" Classes="flat" Padding="14,6"
                                 Click="RefreshServices_Click"/>
                         <CheckBox x:Name="AllServices" DockPanel.Dock="Right" Content="Show every running service"
                                   VerticalAlignment="Center" Margin="12,0,16,0" Click="RefreshServices_Click"/>
@@ -135,7 +135,7 @@
                             <ColumnDefinition Width="12"/>
                             <ColumnDefinition Width="2*" MinWidth="320"/>
                         </Grid.ColumnDefinitions>
-                        <DataGrid x:Name="ServicesGrid" SelectionChanged="ServicesGrid_SelectionChanged">
+                        <DataGrid x:Name="ServicesGrid" x:DataType="local:BackgroundService" SelectionChanged="ServicesGrid_SelectionChanged">
                             <DataGrid.Columns>
                                 <DataGridTextColumn Header="Service" Binding="{Binding Name}" Width="*"/>
                                 <DataGridTextColumn Header="Now" Binding="{Binding StateText}" Width="78"/>
@@ -143,7 +143,7 @@
                                 <DataGridTextColumn Header="Advice" Binding="{Binding AdviceText}" Width="215"/>
                             </DataGrid.Columns>
                         </DataGrid>
-                        <Border Grid.Column="2" Style="{StaticResource Card}">
+                        <Border Grid.Column="2" Classes="card">
                             <ScrollViewer VerticalScrollBarVisibility="Auto">
                                 <StackPanel x:Name="ServiceDetail"/>
                             </ScrollViewer>
@@ -162,19 +162,19 @@
                     </Grid.RowDefinitions>
                     <DockPanel Margin="0,0,0,10">
                         <Button x:Name="RegistryScanButton" DockPanel.Dock="Left" Content="Check the registry"
-                                Style="{StaticResource PrimaryButton}" Click="ScanRegistry_Click"/>
+                                Classes="primary" Click="ScanRegistry_Click"/>
                         <Button x:Name="RegistryRemoveButton" DockPanel.Dock="Left" Content="Remove ticked entries"
-                                Style="{StaticResource FlatButton}" Margin="10,0,0,0" IsEnabled="False" Click="RemoveRegistry_Click"/>
+                                Classes="flat" Margin="10,0,0,0" IsEnabled="False" Click="RemoveRegistry_Click"/>
                         <TextBlock x:Name="RegistryNote" Foreground="{DynamicResource Muted}" VerticalAlignment="Center"
                                    TextWrapping="Wrap" Margin="14,0,0,0"
                                    Text="Looks for entries that point at programs or files no longer on this PC: startup entries, program paths, installed-apps entries, shared files and services."/>
                     </DockPanel>
-                    <DataGrid x:Name="RegistryGrid" Grid.Row="1" SelectionChanged="RegistryGrid_SelectionChanged">
+                    <DataGrid x:Name="RegistryGrid" x:DataType="local:RegistryIssue" Grid.Row="1" SelectionChanged="RegistryGrid_SelectionChanged">
                         <DataGrid.Columns>
                             <DataGridTemplateColumn Header="" Width="40">
                                 <DataGridTemplateColumn.CellTemplate>
-                                    <DataTemplate>
-                                        <CheckBox IsChecked="{Binding Selected, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                    <DataTemplate x:DataType="local:RegistryIssue">
+                                        <CheckBox IsChecked="{Binding Selected, Mode=TwoWay}"
                                                   HorizontalAlignment="Center" VerticalAlignment="Center"/>
                                     </DataTemplate>
                                 </DataGridTemplateColumn.CellTemplate>
@@ -198,13 +198,13 @@
                     </Grid.RowDefinitions>
                     <DockPanel Margin="0,0,0,10">
                         <Button x:Name="JunkScanButton" DockPanel.Dock="Left" Content="Measure again"
-                                Style="{StaticResource FlatButton}" Click="ScanJunk_Click"/>
+                                Classes="flat" Click="ScanJunk_Click"/>
                         <Button x:Name="JunkDeleteButton" DockPanel.Dock="Left" Content="Delete ticked files"
-                                Style="{StaticResource PrimaryButton}" Margin="10,0,0,0" IsEnabled="False" Click="DeleteJunk_Click"/>
+                                Classes="primary" Margin="10,0,0,0" IsEnabled="False" Click="DeleteJunk_Click"/>
                         <TextBlock x:Name="JunkNote" Foreground="{DynamicResource Muted}" VerticalAlignment="Center"
                                    TextWrapping="Wrap" Margin="14,0,0,0" Text="Measuring junk and temporary files…"/>
                     </DockPanel>
-                    <Border Grid.Row="1" Style="{StaticResource Card}">
+                    <Border Grid.Row="1" Classes="card">
                         <ScrollViewer VerticalScrollBarVisibility="Auto">
                             <StackPanel x:Name="JunkPanel"/>
                         </ScrollViewer>
@@ -227,7 +227,7 @@
                             <ColumnDefinition Width="12"/>
                             <ColumnDefinition Width="2*" MinWidth="320"/>
                         </Grid.ColumnDefinitions>
-                        <DataGrid x:Name="HistoryGrid" SelectionChanged="HistoryGrid_SelectionChanged">
+                        <DataGrid x:Name="HistoryGrid" x:DataType="local:ChangeEntry" SelectionChanged="HistoryGrid_SelectionChanged">
                             <DataGrid.Columns>
                                 <DataGridTextColumn Header="When" Binding="{Binding WhenText}" Width="130"/>
                                 <DataGridTextColumn Header="Area" Binding="{Binding Area}" Width="140"/>
@@ -235,7 +235,7 @@
                                 <DataGridTextColumn Header="State" Binding="{Binding StatusText}" Width="150"/>
                             </DataGrid.Columns>
                         </DataGrid>
-                        <Border Grid.Column="2" Style="{StaticResource Card}">
+                        <Border Grid.Column="2" Classes="card">
                             <ScrollViewer VerticalScrollBarVisibility="Auto">
                                 <StackPanel x:Name="HistoryDetail"/>
                             </ScrollViewer>
@@ -245,4 +245,4 @@
             </TabItem>
         </TabControl>
     </DockPanel>
-</UserControl>
+</local:ManiaPage>

@@ -1,7 +1,11 @@
-using System.Windows;
-using System.Windows.Controls;
-using System.Windows.Documents;
-using System.Windows.Media;
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Controls.Documents;
+using Avalonia.Controls.Primitives;
+using Avalonia.Interactivity;
+using Avalonia.Layout;
+using Avalonia.Media;
+using Avalonia.Threading;
 
 namespace SystemMania;
 
@@ -9,7 +13,7 @@ namespace SystemMania;
 /// Benchmark Mania: runs CPU, memory and GPU benchmarks, keeps every result, and sets each run
 /// beside what changed on the PC since the one before – above all, driver updates.
 /// </summary>
-public partial class BenchmarkManiaView : UserControl
+public partial class BenchmarkManiaView : ManiaPage
 {
     private record DriverChange(DateTime When, string Device, string From, string To);
 
@@ -36,12 +40,12 @@ public partial class BenchmarkManiaView : UserControl
         {
             var verdict = HardwareRatings.Judge(expected, value);
             block.Text = verdict.Text + (!verdict.Ok && run.OnBattery ? "  –  this run was on battery" : "");
-            block.SetResourceReference(ForegroundProperty, verdict.Ok ? "Good" : "Warn");
+            block.UseResource(ForegroundProperty, verdict.Ok ? "Good" : "Warn");
         }
         else
         {
             block.Text = $"No expected score for this {score.Part} yet";
-            block.SetResourceReference(ForegroundProperty, "Muted");
+            block.UseResource(ForegroundProperty, "Muted");
         }
         return block;
     }
@@ -57,9 +61,9 @@ public partial class BenchmarkManiaView : UserControl
     public BenchmarkManiaView()
     {
         InitializeComponent();
-        IsVisibleChanged += async (_, _) =>
+        ShowingChanged += async showing =>
         {
-            if (!IsVisible || _loaded) return;
+            if (!showing || _loaded) return;
             _loaded = true;
             var adapters = await Task.Run(GpuBenchmark.Adapters);
             GpuChoice.ItemsSource = adapters;
@@ -94,7 +98,7 @@ public partial class BenchmarkManiaView : UserControl
             _runs[i].ChangesText = i == 0 ? "First run" : Summary(_runs[i - 1], _runs[i]);
 
         RunsGrid.ItemsSource = _runs.AsEnumerable().Reverse().ToList();
-        RunsEmpty.Visibility = _runs.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        RunsEmpty.IsVisible = _runs.Count == 0;
         RunsGrid.SelectedItem = select != null
             ? _runs.FirstOrDefault(r => r.WhenUtc == select.WhenUtc)
             : _runs.LastOrDefault();
@@ -105,13 +109,13 @@ public partial class BenchmarkManiaView : UserControl
 
     // ---------- Run history as a graph ----------
 
-    private void HistoryView_Changed(object sender, RoutedEventArgs e)
+    private void HistoryView_Changed(object? sender, RoutedEventArgs e)
     {
         if (HistoryGraph == null || RunsGrid == null) return; // still being built
         bool graph = HistoryAsGraph.IsChecked == true;
-        HistoryGraph.Visibility = graph ? Visibility.Visible : Visibility.Collapsed;
-        RunsGrid.Visibility = graph ? Visibility.Collapsed : Visibility.Visible;
-        RunsEmpty.Visibility = !graph && _runs.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        HistoryGraph.IsVisible = graph;
+        RunsGrid.IsVisible = !graph;
+        RunsEmpty.IsVisible = !graph && _runs.Count == 0;
     }
 
     /// <summary>
@@ -122,7 +126,7 @@ public partial class BenchmarkManiaView : UserControl
     {
         HistoryChart.Series.Clear();
         HistoryChart.Markers.Clear();
-        HistoryLegend.Inlines.Clear();
+        HistoryLegend.Inlines!.Clear();
         HistoryChart.Capacity = _runs.Count;
         HistoryChart.XStart = _runs.Count > 0 ? _runs[0].When.ToString("d MMM yyyy") : "";
         HistoryChart.XEnd = _runs.Count > 0 ? _runs[^1].When.ToString("d MMM yyyy") : "";
@@ -140,8 +144,8 @@ public partial class BenchmarkManiaView : UserControl
             }
             if (series.Values.Count == 0) continue;
             HistoryChart.Series.Add(series);
-            HistoryLegend.Inlines.Add(new Run("●  ") { Foreground = new SolidColorBrush(score.Color) });
-            HistoryLegend.Inlines.Add(new Run(score.Title + "      "));
+            HistoryLegend.Inlines!.Add(new Run("●  ") { Foreground = new SolidColorBrush(score.Color) });
+            HistoryLegend.Inlines!.Add(new Run(score.Title + "      "));
         }
         for (int i = 1; i < _runs.Count; i++)
             if (DriversChangedBetween(_runs[i - 1], _runs[i]).Count > 0) HistoryChart.Markers.Add(i);
@@ -187,12 +191,12 @@ public partial class BenchmarkManiaView : UserControl
             var runs = _runs.Where(r => score.Value(r) != null).ToList();
             var panel = new DockPanel();
 
-            var title = new TextBlock { FontWeight = FontWeights.SemiBold, FontSize = 14 };
-            title.Inlines.Add(new Run("●  ") { Foreground = new SolidColorBrush(score.Color) });
-            title.Inlines.Add(new Run(score.Title));
-            var note = new Run("    " + score.Note) { FontWeight = FontWeights.Normal, FontSize = 12 };
-            note.SetResourceReference(TextElement.ForegroundProperty, "Muted");
-            title.Inlines.Add(note);
+            var title = new TextBlock { FontWeight = FontWeight.SemiBold, FontSize = 14 };
+            title.Inlines!.Add(new Run("●  ") { Foreground = new SolidColorBrush(score.Color) });
+            title.Inlines!.Add(new Run(score.Title));
+            var note = new Run("    " + score.Note) { FontWeight = FontWeight.Normal, FontSize = 12 };
+            note.UseResource(TextElement.ForegroundProperty, "Muted");
+            title.Inlines!.Add(note);
             DockPanel.SetDock(title, Dock.Top);
             panel.Children.Add(title);
 
@@ -203,20 +207,20 @@ public partial class BenchmarkManiaView : UserControl
             if (runs.Count == 0)
             {
                 figures.Text = "Not measured yet";
-                figures.SetResourceReference(ForegroundProperty, "Muted");
+                figures.UseResource(ForegroundProperty, "Muted");
             }
             else
             {
                 double latest = score.Value(runs[^1])!.Value;
-                figures.Inlines.Add(new Run(latest.ToString("N0")) { FontSize = 26, FontWeight = FontWeights.SemiBold });
+                figures.Inlines!.Add(new Run(latest.ToString("N0")) { FontSize = 26, FontWeight = FontWeight.SemiBold });
                 if (runs.Count > 1)
                 {
-                    figures.Inlines.Add(new Run("    "));
-                    figures.Inlines.Add(Change(score.Value(runs[^2])!.Value, latest, "vs last run"));
+                    figures.Inlines!.Add(new Run("    "));
+                    figures.Inlines!.Add(Change(score.Value(runs[^2])!.Value, latest, "vs last run"));
                     if (runs.Count > 2)
                     {
-                        figures.Inlines.Add(new Run("     "));
-                        figures.Inlines.Add(Change(score.Value(runs[0])!.Value, latest, "vs first run"));
+                        figures.Inlines!.Add(new Run("     "));
+                        figures.Inlines!.Add(Change(score.Value(runs[0])!.Value, latest, "vs first run"));
                     }
                 }
 
@@ -228,14 +232,14 @@ public partial class BenchmarkManiaView : UserControl
                 // A score that fell gets a way straight to the reasons.
                 if (runs.Count > 1 && score.Value(runs[^2]) is double earlier && earlier > 0 && latest / earlier - 1 <= -Noise)
                 {
-                    var why = new TextBlock { Text = "What changed? →", Cursor = System.Windows.Input.Cursors.Hand, Margin = new Thickness(0, 0, 0, 6), HorizontalAlignment = HorizontalAlignment.Left };
-                    why.SetResourceReference(ForegroundProperty, "Accent");
+                    var why = new TextBlock { Text = "What changed? →", Cursor = new Avalonia.Input.Cursor(Avalonia.Input.StandardCursorType.Hand), Margin = new Thickness(0, 0, 0, 6), HorizontalAlignment = HorizontalAlignment.Left };
+                    why.UseResource(ForegroundProperty, "Accent");
                     var lastRun = runs[^1];
-                    why.MouseLeftButtonUp += (_, _) =>
+                    why.Tapped += (_, _) =>
                     {
                         HistoryAsList.IsChecked = true;
                         RunsGrid.SelectedItem = lastRun;
-                        RunsGrid.ScrollIntoView(lastRun);
+                        RunsGrid.ScrollIntoView(lastRun, null);
                     };
                     DockPanel.SetDock(why, Dock.Top);
                     panel.Children.Add(why);
@@ -248,13 +252,13 @@ public partial class BenchmarkManiaView : UserControl
                 // A dashed line marks a run that followed driver updates.
                 for (int i = 1; i < runs.Count; i++)
                     if (DriversChangedBetween(runs[i - 1], runs[i]).Count > 0) chart.Markers.Add(i);
-                if (chart.Markers.Count > 0) chart.ToolTip = "Dashed lines mark runs made after driver updates.";
+                if (chart.Markers.Count > 0) ToolTip.SetTip(chart, "Dashed lines mark runs made after driver updates.");
                 panel.Children.Add(chart);
             }
 
             Cards.Children.Add(new Border
             {
-                Style = (Style)FindResource("Card"), Child = panel, Margin = new Thickness(0, 0, 10, 10),
+                Classes = { "card" }, Child = panel, Margin = new Thickness(0, 0, 10, 10),
             });
         }
     }
@@ -266,12 +270,12 @@ public partial class BenchmarkManiaView : UserControl
         var run = new Run(Math.Abs(change) < Noise
             ? $"same {since}"
             : $"{(change > 0 ? "+" : "−")}{Math.Abs(change):0.0%} {since}");
-        run.SetResourceReference(TextElement.ForegroundProperty,
+        run.UseResource(TextElement.ForegroundProperty,
             Math.Abs(change) < Noise ? "Muted" : change > 0 ? "Good" : "Warn");
         return run;
     }
 
-    private void RunsGrid_SelectionChanged(object sender, SelectionChangedEventArgs e) =>
+    private void RunsGrid_SelectionChanged(object? sender, SelectionChangedEventArgs e) =>
         ShowDetails(RunsGrid.SelectedItem as BenchmarkRun);
 
     private int _detailToken; // a slow answer must not land in another run's details
@@ -280,7 +284,7 @@ public partial class BenchmarkManiaView : UserControl
     {
         _detailToken++;
         DetailPanel.Children.Clear();
-        DeleteButton.Visibility = run == null ? Visibility.Collapsed : Visibility.Visible;
+        DeleteButton.IsVisible = run != null;
         if (run == null)
         {
             DetailTitle.Text = "Select a run to see its details.";
@@ -290,7 +294,7 @@ public partial class BenchmarkManiaView : UserControl
 
         void Heading(string text)
         {
-            var block = new TextBlock { Text = text, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 10, 0, 4) };
+            var block = new TextBlock { Text = text, FontWeight = FontWeight.SemiBold, Margin = new Thickness(0, 10, 0, 4) };
             DetailPanel.Children.Add(block);
         }
         TextBlock Line(string label, string value)
@@ -299,10 +303,10 @@ public partial class BenchmarkManiaView : UserControl
             if (label.Length > 0)
             {
                 var name = new Run(label + ":  ");
-                name.SetResourceReference(TextElement.ForegroundProperty, "Muted");
-                block.Inlines.Add(name);
+                name.UseResource(TextElement.ForegroundProperty, "Muted");
+                block.Inlines!.Add(name);
             }
-            block.Inlines.Add(new Run(value));
+            block.Inlines!.Add(new Run(value));
             DetailPanel.Children.Add(block);
             return block;
         }
@@ -319,10 +323,10 @@ public partial class BenchmarkManiaView : UserControl
             if (fell.Count > 0)
             {
                 var lower = Line("", string.Join(", ", fell.Select(f => $"{f.Title} is {f.Drop:0%} lower")) + ". The likeliest reasons come first.");
-                lower.SetResourceReference(ForegroundProperty, "Warn");
+                lower.UseResource(ForegroundProperty, "Warn");
             }
             var waiting = Line("", "Looking through the driver history, Windows updates, installed programs and your changes…");
-            waiting.SetResourceReference(ForegroundProperty, "Muted");
+            waiting.UseResource(ForegroundProperty, "Muted");
             int token = ++_detailToken;
             bool cpuFell = fell.Any(f => f.Title.Contains("CPU") || f.Title.Contains("Memory")), gpuFell = fell.Any(f => f.Title.Contains("GPU"));
             _ = Task.Run(() => Detective.Benchmark(before, run, cpuFell, gpuFell)).ContinueWith(found =>
@@ -348,15 +352,15 @@ public partial class BenchmarkManiaView : UserControl
             var earlier = _runs.Take(index).LastOrDefault(r => score.Value(r) != null);
             if (earlier != null)
             {
-                line.Inlines.Add(new Run("     "));
-                line.Inlines.Add(Change(score.Value(earlier)!.Value, value, "since the run before"));
+                line.Inlines!.Add(new Run("     "));
+                line.Inlines!.Add(Change(score.Value(earlier)!.Value, value, "since the run before"));
             }
             var verdict = VerdictLine(score, run, value);
             verdict.Margin = new Thickness(14, 0, 0, 8);
             DetailPanel.Children.Add(verdict);
         }
         var basis = new TextBlock { TextWrapping = TextWrapping.Wrap, FontSize = 12, Margin = new Thickness(0, 2, 0, 0) };
-        basis.SetResourceReference(ForegroundProperty, "Muted");
+        basis.UseResource(ForegroundProperty, "Muted");
         basis.Text = "Each score is set against what this benchmark gives on a healthy PC with the same processor, " +
                      "memory and graphics card. Where that has been measured it is called expected; otherwise it is " +
                      "an estimate worked out from published performance figures, and judged more leniently.";
@@ -381,9 +385,9 @@ public partial class BenchmarkManiaView : UserControl
 
     // ---------- Running ----------
 
-    private void Cancel_Click(object sender, RoutedEventArgs e) => _cancel?.Cancel();
+    private void Cancel_Click(object? sender, RoutedEventArgs e) => _cancel?.Cancel();
 
-    private async void Run_Click(object sender, RoutedEventArgs e)
+    private async void Run_Click(object? sender, RoutedEventArgs e)
     {
         if (_running) return;
         bool cpu = CpuCheck.IsChecked == true, memory = MemoryCheck.IsChecked == true;
@@ -398,11 +402,11 @@ public partial class BenchmarkManiaView : UserControl
         _cancel = new CancellationTokenSource();
         var token = _cancel.Token;
         RunButton.IsEnabled = false;
-        CancelButton.Visibility = RunProgress.Visibility = Visibility.Visible;
+        CancelButton.IsVisible = RunProgress.IsVisible = true;
 
         // Each part's own 0–1 progress is placed in its share of the whole bar.
         int parts = (cpu ? 2 : 0) + (memory ? 1 : 0) + (gpu != null ? 1 : 0), doneParts = 0, weight = 1;
-        void Report(string stage, double fraction) => Dispatcher.BeginInvoke(() =>
+        void Report(string stage, double fraction) => Dispatcher.UIThread.Post(() =>
         {
             RunStatus.Text = stage + "…";
             RunProgress.Value = (doneParts + Math.Clamp(fraction, 0, 1) * weight) / parts;
@@ -449,14 +453,14 @@ public partial class BenchmarkManiaView : UserControl
         {
             _running = false;
             RunButton.IsEnabled = true;
-            CancelButton.Visibility = RunProgress.Visibility = Visibility.Collapsed;
+            CancelButton.IsVisible = RunProgress.IsVisible = false;
         }
     }
 
-    private async void Delete_Click(object sender, RoutedEventArgs e)
+    private async void Delete_Click(object? sender, RoutedEventArgs e)
     {
         if (RunsGrid.SelectedItem is not BenchmarkRun run) return;
-        var answer = MessageBox.Show(Window.GetWindow(this)!,
+        var answer = await MessageBox.ShowAsync(Ui.WindowOf(this),
             $"Delete the benchmark run of {run.When:d MMMM yyyy, HH:mm}? This cannot be undone.",
             "System Mania", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No);
         if (answer != MessageBoxResult.Yes) return;

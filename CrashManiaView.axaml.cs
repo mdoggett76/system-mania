@@ -1,8 +1,13 @@
 using System.Diagnostics;
 using System.IO;
-using System.Windows;
-using System.Windows.Controls;
-using System.Windows.Documents;
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Controls.Documents;
+using Avalonia.Controls.Primitives;
+using Avalonia.Interactivity;
+using Avalonia.Layout;
+using Avalonia.Media;
+using Avalonia.Threading;
 
 namespace SystemMania;
 
@@ -10,7 +15,7 @@ namespace SystemMania;
 /// Crash Mania: every blue screen, loss of power and failing program Windows has recorded,
 /// each explained in plain words with what changed on the PC beforehand.
 /// </summary>
-public partial class CrashManiaView : UserControl
+public partial class CrashManiaView : ManiaPage
 {
     private const int Days = 180;
     /// <summary>How far back to look for a change that might have caused a crash.</summary>
@@ -23,17 +28,17 @@ public partial class CrashManiaView : UserControl
     public CrashManiaView()
     {
         InitializeComponent();
-        IsVisibleChanged += async (_, _) =>
+        ShowingChanged += async showing =>
         {
-            if (!IsVisible || _loaded) return;
+            if (!showing || _loaded) return;
             _loaded = true;
             await LoadAsync();
         };
     }
 
-    private async void Refresh_Click(object sender, RoutedEventArgs e) => await LoadAsync();
+    private async void Refresh_Click(object? sender, RoutedEventArgs e) => await LoadAsync();
 
-    private void Filter_Click(object sender, RoutedEventArgs e)
+    private void Filter_Click(object? sender, RoutedEventArgs e)
     {
         if (_loaded) ShowList();
     }
@@ -57,7 +62,7 @@ public partial class CrashManiaView : UserControl
                 programs > 0 ? Count(programs, "program crash", "program crashes") : "",
                 hangs > 0 ? Count(hangs, "program freeze", "program freezes") : "",
             }.Where(t => t.Length > 0));
-        Headline.SetResourceReference(ForegroundProperty, blue + power > 0 ? "Warn" : crashes.Count == 0 ? "Good" : "Ink");
+        Headline.UseResource(ForegroundProperty, blue + power > 0 ? "Warn" : crashes.Count == 0 ? "Good" : "Ink");
         var oldest = crashes.LastOrDefault();
         SubLine.Text = crashes.Count == 0
             ? $"Windows has recorded no blue screens, unexpected shutdowns or failing programs in the last {Days} days."
@@ -67,7 +72,7 @@ public partial class CrashManiaView : UserControl
 
         if (stability.Count > 1)
         {
-            StabilityPanel.Visibility = Visibility.Visible;
+            StabilityPanel.IsVisible = true;
             var recent = stability.TakeLast(30).ToList();
             StabilityChart.Series.Clear();
             var series = new ChartSeries { Color = LineChart.Green };
@@ -92,22 +97,22 @@ public partial class CrashManiaView : UserControl
         if (CrashGrid.SelectedItem == null) ShowCrash(null);
     }
 
-    private void CrashGrid_SelectionChanged(object sender, SelectionChangedEventArgs e) => ShowCrash(CrashGrid.SelectedItem as CrashEvent);
+    private void CrashGrid_SelectionChanged(object? sender, SelectionChangedEventArgs e) => ShowCrash(CrashGrid.SelectedItem as CrashEvent);
 
     // ---------- Building blocks ----------
 
     private TextBlock Heading(string text)
     {
-        var block = new TextBlock { Text = text.ToUpperInvariant(), FontSize = 12, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 14, 0, 6) };
-        block.SetResourceReference(ForegroundProperty, "Muted");
+        var block = new TextBlock { Text = text.ToUpperInvariant(), FontSize = 12, FontWeight = FontWeight.SemiBold, Margin = new Thickness(0, 14, 0, 6) };
+        block.UseResource(ForegroundProperty, "Muted");
         return block;
     }
 
     private static TextBlock Para(string text, string? brush = null, bool bold = false)
     {
         var block = new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 6) };
-        if (bold) block.FontWeight = FontWeights.SemiBold;
-        if (brush != null) block.SetResourceReference(ForegroundProperty, brush);
+        if (bold) block.FontWeight = FontWeight.SemiBold;
+        if (brush != null) block.UseResource(ForegroundProperty, brush);
         return block;
     }
 
@@ -115,9 +120,9 @@ public partial class CrashManiaView : UserControl
     {
         var block = new TextBlock { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 4) };
         var name = new Run(label + ":  ");
-        name.SetResourceReference(TextElement.ForegroundProperty, "Muted");
-        block.Inlines.Add(name);
-        block.Inlines.Add(new Run(value));
+        name.UseResource(TextElement.ForegroundProperty, "Muted");
+        block.Inlines!.Add(name);
+        block.Inlines!.Add(new Run(value));
         return block;
     }
 
@@ -145,7 +150,7 @@ public partial class CrashManiaView : UserControl
                 CrashKind.ProgramCrash => $"{crash.Program} crashed",
                 _ => $"{crash.Program} stopped responding",
             },
-            FontSize = 16, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 8),
+            FontSize = 16, FontWeight = FontWeight.SemiBold, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 8),
         });
         panel.Add(Fact("When", crash.When.ToString("dddd d MMMM yyyy, HH:mm")));
 
@@ -225,7 +230,7 @@ public partial class CrashManiaView : UserControl
             panel.Add(Para(crash.DumpPath + (exists ? "" : "   (no longer there: Windows clears these away after a while)"), "Muted"));
             if (exists)
             {
-                var open = new Button { Content = "Show the file", Style = (Style)FindResource("FlatButton"), Padding = new Thickness(12, 6, 12, 6), HorizontalAlignment = HorizontalAlignment.Left };
+                var open = new Button { Content = "Show the file", Classes = { "flat" }, Padding = new Thickness(12, 6, 12, 6), HorizontalAlignment = HorizontalAlignment.Left };
                 open.Click += (_, _) =>
                 {
                     try { Process.Start("explorer.exe", $"/select,\"{crash.DumpPath}\""); } catch (Exception) { }

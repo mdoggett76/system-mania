@@ -1,6 +1,11 @@
-using System.Windows;
-using System.Windows.Controls;
-using System.Windows.Documents;
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Controls.Documents;
+using Avalonia.Controls.Primitives;
+using Avalonia.Interactivity;
+using Avalonia.Layout;
+using Avalonia.Media;
+using Avalonia.Threading;
 
 namespace SystemMania;
 
@@ -8,7 +13,7 @@ namespace SystemMania;
 /// Performance Mania: what starts with Windows, which background services could go, registry
 /// entries that point nowhere, and junk files – with a history of every change and a way back.
 /// </summary>
-public partial class PerformanceManiaView : UserControl
+public partial class PerformanceManiaView : ManiaPage
 {
     private bool _loaded, _servicesLoaded, _junkLoaded, _busy;
     private List<JunkCategory> _junk = new();
@@ -19,25 +24,25 @@ public partial class PerformanceManiaView : UserControl
         // Tabs laid out in code sit before the change history, which stays last.
         foreach (var tab in new[] { Ui.Tab("Boot time", new BootTimeView()), Ui.Tab("Power", new PowerPlanView()), Ui.Tab("Profiles", new ProfilesView()) })
             Tabs.Items.Insert(Tabs.Items.IndexOf(HistoryTab), tab);
-        IsVisibleChanged += async (_, _) =>
+        ShowingChanged += async showing =>
         {
-            if (!IsVisible || _loaded) return;
+            if (!showing || _loaded) return;
             _loaded = true;
-            AdminBanner.Visibility = UpdateService.IsElevated ? Visibility.Collapsed : Visibility.Visible;
+            AdminBanner.IsVisible = !UpdateService.IsElevated;
             ShowDelay();
             LoadHistory();
             await Task.WhenAll(LoadStartupAsync(), RefreshDashboardAsync());
         };
     }
 
-    private void RestartAsAdmin_Click(object sender, RoutedEventArgs e)
+    private void RestartAsAdmin_Click(object? sender, RoutedEventArgs e)
     {
-        if (Program.RelaunchElevated(Array.Empty<string>())) Application.Current.Shutdown();
+        if (Program.RelaunchElevated(Array.Empty<string>())) App.Quit();
     }
 
-    private async void Tabs_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    private async void Tabs_SelectionChanged(object? sender, SelectionChangedEventArgs e)
     {
-        if (!ReferenceEquals(e.OriginalSource, Tabs) || !_loaded) return;
+        if (!ReferenceEquals(e.Source, Tabs) || !_loaded) return;
         if (ReferenceEquals(Tabs.SelectedItem, DashboardTab))
         {
             // Something was changed on another tab since the dashboard last looked.
@@ -51,22 +56,22 @@ public partial class PerformanceManiaView : UserControl
     // ---------- Small building blocks for the detail panes ----------
 
     private static TextBlock Title(string text) =>
-        new() { Text = text, FontSize = 16, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 8) };
+        new() { Text = text, FontSize = 16, FontWeight = FontWeight.SemiBold, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 8) };
 
     private static TextBlock Fact(string label, string value)
     {
         var block = new TextBlock { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 5) };
         var name = new Run(label + ":  ");
-        name.SetResourceReference(TextElement.ForegroundProperty, "Muted");
-        block.Inlines.Add(name);
-        block.Inlines.Add(new Run(value));
+        name.UseResource(TextElement.ForegroundProperty, "Muted");
+        block.Inlines!.Add(name);
+        block.Inlines!.Add(new Run(value));
         return block;
     }
 
     private static TextBlock Paragraph(string text, string? brush = null, double top = 6)
     {
         var block = new TextBlock { Text = text, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, top, 0, 6) };
-        if (brush != null) block.SetResourceReference(ForegroundProperty, brush);
+        if (brush != null) block.UseResource(ForegroundProperty, brush);
         return block;
     }
 
@@ -74,7 +79,7 @@ public partial class PerformanceManiaView : UserControl
     {
         var button = new Button
         {
-            Content = text, Style = (Style)FindResource(primary ? "PrimaryButton" : "FlatButton"),
+            Content = text, Classes = { primary ? "primary" : "flat" },
             Padding = new Thickness(14, 7, 14, 7), Margin = new Thickness(0, 0, 8, 8),
         };
         button.Click += async (_, _) =>
@@ -97,25 +102,25 @@ public partial class PerformanceManiaView : UserControl
         DelayTitle.Text = removed
             ? "✓  Windows starts your startup programs straight away"
             : "Windows waits before starting your startup programs";
-        DelayTitle.SetResourceReference(ForegroundProperty, removed ? "Good" : "Ink");
+        DelayTitle.UseResource(ForegroundProperty, removed ? "Good" : "Ink");
         DelayText.Text = (removed
             ? "The built-in delay has been removed for your account."
             : "After you sign in, Windows holds startup programs back for about ten seconds and until the processor is idle. " +
               "Removing the delay starts them at once; on a fast PC that makes the desktop ready sooner.") +
             "  Setting:  " + StartupItems.DelayLocation;
-        DelayButton.Visibility = removed ? Visibility.Collapsed : Visibility.Visible;
+        DelayButton.IsVisible = !removed;
     }
 
-    private void RemoveDelay_Click(object sender, RoutedEventArgs e)
+    private void RemoveDelay_Click(object? sender, RoutedEventArgs e)
     {
         string? problem = StartupItems.RemoveDelay();
         ShowDelay();
         StartupNote.Text = problem ?? "The delay has been removed; it takes effect the next time you sign in." + UndoHint;
-        StartupNote.SetResourceReference(ForegroundProperty, problem != null ? "Warn" : "Good");
+        StartupNote.UseResource(ForegroundProperty, problem != null ? "Warn" : "Good");
         LoadHistory();
     }
 
-    private async void RefreshStartup_Click(object sender, RoutedEventArgs e) => await LoadStartupAsync();
+    private async void RefreshStartup_Click(object? sender, RoutedEventArgs e) => await LoadStartupAsync();
 
     private async Task LoadStartupAsync(string? select = null, string? message = null, bool failed = false)
     {
@@ -129,12 +134,12 @@ public partial class PerformanceManiaView : UserControl
                 ? "None of them is one System Mania would advise switching off or delaying."
                 : $"Advice: disable {disable}, delay {delay}.") +
             "  Windows' own services are not listed here.";
-        StartupNote.SetResourceReference(ForegroundProperty, message == null ? "Muted" : failed ? "Warn" : "Good");
+        StartupNote.UseResource(ForegroundProperty, message == null ? "Muted" : failed ? "Warn" : "Good");
         StartupGrid.SelectedItem = items.FirstOrDefault(i => i.Source == select) ?? items.FirstOrDefault();
         if (StartupGrid.SelectedItem == null) ShowStartupItem(null);
     }
 
-    private void StartupGrid_SelectionChanged(object sender, SelectionChangedEventArgs e) =>
+    private void StartupGrid_SelectionChanged(object? sender, SelectionChangedEventArgs e) =>
         ShowStartupItem(StartupGrid.SelectedItem as StartupItem);
 
     private void ShowStartupItem(StartupItem? item)
@@ -163,7 +168,7 @@ public partial class PerformanceManiaView : UserControl
                 _ => "Advice: your choice",
             };
             var head = Paragraph(heading, item.Advice is Advice.Disable or Advice.Delay ? "Warn" : item.Advice == Advice.Keep ? "Good" : null, 10);
-            head.FontWeight = FontWeights.SemiBold;
+            head.FontWeight = FontWeight.SemiBold;
             panel.Add(head);
         }
         if (item.Reason.Length > 0) panel.Add(Paragraph(item.Reason, null, 0));
@@ -209,7 +214,7 @@ public partial class PerformanceManiaView : UserControl
 
     // ---------- 2. Background services ----------
 
-    private async void RefreshServices_Click(object sender, RoutedEventArgs e) => await LoadServicesAsync();
+    private async void RefreshServices_Click(object? sender, RoutedEventArgs e) => await LoadServicesAsync();
 
     private async Task LoadServicesAsync(string? select = null, string? message = null, bool failed = false)
     {
@@ -221,12 +226,12 @@ public partial class PerformanceManiaView : UserControl
         ServicesNote.Text = message ??
             $"{candidates} Windows services here only matter if you use a particular feature; each says what you would lose. " +
             "Services belonging to other programs follow.";
-        ServicesNote.SetResourceReference(ForegroundProperty, message == null ? "Muted" : failed ? "Warn" : "Good");
+        ServicesNote.UseResource(ForegroundProperty, message == null ? "Muted" : failed ? "Warn" : "Good");
         ServicesGrid.SelectedItem = services.FirstOrDefault(s => s.Info.Name == select) ?? services.FirstOrDefault();
         if (ServicesGrid.SelectedItem == null) ShowService(null);
     }
 
-    private void ServicesGrid_SelectionChanged(object sender, SelectionChangedEventArgs e) =>
+    private void ServicesGrid_SelectionChanged(object? sender, SelectionChangedEventArgs e) =>
         ShowService(ServicesGrid.SelectedItem as BackgroundService);
 
     private void ShowService(BackgroundService? item)
@@ -250,7 +255,7 @@ public partial class PerformanceManiaView : UserControl
         {
             panel.Add(Fact("What it is for", item.Feature));
             var safe = Paragraph("Can be disabled if " + item.SafeIf, "Warn", 8);
-            safe.FontWeight = FontWeights.SemiBold;
+            safe.FontWeight = FontWeight.SemiBold;
             panel.Add(safe);
         }
         else
@@ -281,7 +286,7 @@ public partial class PerformanceManiaView : UserControl
     {
         var info = item.Info;
         string what = mode == "Disabled" ? "Disable" : "Set to manual";
-        var answer = MessageBox.Show(Window.GetWindow(this)!,
+        var answer = await MessageBox.ShowAsync(Ui.WindowOf(this),
             $"{what} “{info.DisplayName}”?\n\n" +
             (item.Known ? $"What it is for: {item.Feature}\nOnly do this if {item.SafeIf}\n\n" : "") +
             "The service is stopped now. You can undo this at any time under Change history.",
@@ -298,7 +303,7 @@ public partial class PerformanceManiaView : UserControl
 
     // ---------- 3. Registry ----------
 
-    private async void ScanRegistry_Click(object sender, RoutedEventArgs e) => await ScanRegistryAsync();
+    private async void ScanRegistry_Click(object? sender, RoutedEventArgs e) => await ScanRegistryAsync();
 
     private async Task ScanRegistryAsync(string? message = null, bool failed = false)
     {
@@ -313,13 +318,13 @@ public partial class PerformanceManiaView : UserControl
             ? "No invalid entries were found."
             : $"{issues.Count} entries point at something that is no longer there. Removing them tidies the registry; " +
               "only invalid startup entries and services have any effect on speed. Services are not ticked: check those first.");
-        RegistryNote.SetResourceReference(ForegroundProperty, message == null ? "Muted" : failed ? "Warn" : "Good");
+        RegistryNote.UseResource(ForegroundProperty, message == null ? "Muted" : failed ? "Warn" : "Good");
     }
 
-    private void RegistryGrid_SelectionChanged(object sender, SelectionChangedEventArgs e) =>
+    private void RegistryGrid_SelectionChanged(object? sender, SelectionChangedEventArgs e) =>
         RegistryLocation.Text = RegistryGrid.SelectedItem is RegistryIssue issue ? "Where:  " + issue.Location : "";
 
-    private async void RemoveRegistry_Click(object sender, RoutedEventArgs e)
+    private async void RemoveRegistry_Click(object? sender, RoutedEventArgs e)
     {
         var chosen = (RegistryGrid.ItemsSource as List<RegistryIssue> ?? new()).Where(i => i.Selected).ToList();
         if (chosen.Count == 0)
@@ -327,7 +332,7 @@ public partial class PerformanceManiaView : UserControl
             RegistryNote.Text = "Tick the entries to remove first.";
             return;
         }
-        var answer = MessageBox.Show(Window.GetWindow(this)!,
+        var answer = await MessageBox.ShowAsync(Ui.WindowOf(this),
             $"Remove {chosen.Count} invalid registry {(chosen.Count == 1 ? "entry" : "entries")}?\n\n" +
             "Each one is saved first, so the removal can be undone under Change history.",
             "System Mania", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No);
@@ -343,14 +348,14 @@ public partial class PerformanceManiaView : UserControl
 
     // ---------- 4. Junk files ----------
 
-    private async void ScanJunk_Click(object sender, RoutedEventArgs e) => await MeasureJunkAsync();
+    private async void ScanJunk_Click(object? sender, RoutedEventArgs e) => await MeasureJunkAsync();
 
     private async Task MeasureJunkAsync(string? message = null, bool failed = false)
     {
         _junkLoaded = true;
         JunkScanButton.IsEnabled = JunkDeleteButton.IsEnabled = false;
         JunkNote.Text = "Measuring junk and temporary files…";
-        JunkNote.SetResourceReference(ForegroundProperty, "Muted");
+        JunkNote.UseResource(ForegroundProperty, "Muted");
         // Keep the ticks the user had set.
         var ticked = _junk.ToDictionary(c => c.Name, c => c.Selected);
         _junk = await Task.Run(() =>
@@ -371,11 +376,11 @@ public partial class PerformanceManiaView : UserControl
 
             var text = new StackPanel();
             var heading = new TextBlock();
-            heading.Inlines.Add(new Run(category.Name) { FontWeight = FontWeights.SemiBold, FontSize = 14 });
-            heading.Inlines.Add(new Run($"     {category.SizeText}") { FontWeight = FontWeights.SemiBold });
+            heading.Inlines!.Add(new Run(category.Name) { FontWeight = FontWeight.SemiBold, FontSize = 14 });
+            heading.Inlines!.Add(new Run($"     {category.SizeText}") { FontWeight = FontWeight.SemiBold });
             var count = new Run(category.Files == 1 ? "   1 file" : $"   {category.Files:N0} files");
-            count.SetResourceReference(TextElement.ForegroundProperty, "Muted");
-            heading.Inlines.Add(count);
+            count.UseResource(TextElement.ForegroundProperty, "Muted");
+            heading.Inlines!.Add(count);
             text.Children.Add(heading);
             text.Children.Add(Paragraph(category.About, null, 3));
             var sources = Paragraph("From:  " + string.Join("\n           ", category.Sources), "Muted", 0);
@@ -393,7 +398,7 @@ public partial class PerformanceManiaView : UserControl
         if (message != null)
         {
             JunkNote.Text = message;
-            JunkNote.SetResourceReference(ForegroundProperty, failed ? "Warn" : "Good");
+            JunkNote.UseResource(ForegroundProperty, failed ? "Warn" : "Good");
         }
     }
 
@@ -402,15 +407,15 @@ public partial class PerformanceManiaView : UserControl
         long total = _junk.Sum(c => c.Bytes), chosen = _junk.Where(c => c.Selected).Sum(c => c.Bytes);
         JunkNote.Text = $"{JunkFiles.Size(total)} of junk and temporary files found; {JunkFiles.Size(chosen)} ticked for deletion." +
                         (UpdateService.IsElevated ? "" : "  Without administrator rights some Windows folders cannot be measured.");
-        JunkNote.SetResourceReference(ForegroundProperty, "Muted");
+        JunkNote.UseResource(ForegroundProperty, "Muted");
         JunkDeleteButton.IsEnabled = chosen > 0;
     }
 
-    private async void DeleteJunk_Click(object sender, RoutedEventArgs e)
+    private async void DeleteJunk_Click(object? sender, RoutedEventArgs e)
     {
         var chosen = _junk.Where(c => c.Selected && c.Bytes > 0).ToList();
         if (chosen.Count == 0) return;
-        var answer = MessageBox.Show(Window.GetWindow(this)!,
+        var answer = await MessageBox.ShowAsync(Ui.WindowOf(this),
             $"Delete about {JunkFiles.Size(chosen.Sum(c => c.Bytes))} of files for good?\n\n" +
             string.Join("\n", chosen.Select(c => $"•  {c.Name}  ({c.SizeText})")) +
             "\n\nThis is the one change here that cannot be undone. Files in use are left alone.",
@@ -436,7 +441,7 @@ public partial class PerformanceManiaView : UserControl
         if (HistoryGrid.SelectedItem == null) ShowChange(null);
     }
 
-    private void HistoryGrid_SelectionChanged(object sender, SelectionChangedEventArgs e) =>
+    private void HistoryGrid_SelectionChanged(object? sender, SelectionChangedEventArgs e) =>
         ShowChange(HistoryGrid.SelectedItem as ChangeEntry);
 
     private void ShowChange(ChangeEntry? entry, string? message = null, bool failed = false)

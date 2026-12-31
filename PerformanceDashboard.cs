@@ -1,7 +1,12 @@
-using System.Windows;
-using System.Windows.Controls;
-using System.Windows.Documents;
-using System.Windows.Input;
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Controls.Documents;
+using Avalonia.Controls.Primitives;
+using Avalonia.Input;
+using Avalonia.Interactivity;
+using Avalonia.Layout;
+using Avalonia.Media;
+using Avalonia.Threading;
 
 namespace SystemMania;
 
@@ -35,16 +40,16 @@ public partial class PerformanceManiaView
     private List<Recommendation> _recommendations = new();
     private bool _dashBusy, _dashStale = true, _dashChecked;
 
-    private async void RefreshDashboard_Click(object sender, RoutedEventArgs e) => await RefreshDashboardAsync();
+    private async void RefreshDashboard_Click(object? sender, RoutedEventArgs e) => await RefreshDashboardAsync();
 
-    private void ViewRecommendations_Click(object sender, RoutedEventArgs e) => ShowRecommendations(true);
+    private void ViewRecommendations_Click(object? sender, RoutedEventArgs e) => ShowRecommendations(true);
 
-    private void BackToDashboard_Click(object sender, RoutedEventArgs e) => ShowRecommendations(false);
+    private void BackToDashboard_Click(object? sender, RoutedEventArgs e) => ShowRecommendations(false);
 
     private void ShowRecommendations(bool show)
     {
-        DashboardView.Visibility = show ? Visibility.Collapsed : Visibility.Visible;
-        RecommendView.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
+        DashboardView.IsVisible = !show;
+        RecommendView.IsVisible = show;
     }
 
     /// <summary>Looks at everything again and redraws the cards and the recommendations.</summary>
@@ -74,7 +79,7 @@ public partial class PerformanceManiaView
             DashHeadline.Text = ticked == 0
                 ? "✓  Nothing needs changing"
                 : ticked == 1 ? "1 recommended change" : $"{ticked} recommended changes";
-            DashHeadline.SetResourceReference(ForegroundProperty, ticked == 0 ? "Good" : "Ink");
+            DashHeadline.UseResource(ForegroundProperty, ticked == 0 ? "Good" : "Ink");
             int optional = _recommendations.Count - ticked;
             DashSub.Text = (ticked == 0 ? "System Mania has no changes to recommend." : "View the recommendations to see each one and make them together.") +
                            (optional > 0 ? $"  {optional} more are optional and depend on what you use." : "");
@@ -82,7 +87,7 @@ public partial class PerformanceManiaView
             if (message != null)
             {
                 RecNote.Text = message;
-                RecNote.SetResourceReference(ForegroundProperty, failed ? "Warn" : "Good");
+                RecNote.UseResource(ForegroundProperty, failed ? "Warn" : "Good");
             }
         }
         finally
@@ -147,33 +152,33 @@ public partial class PerformanceManiaView
     private Border Card(string title, string figure, string caption, string? status, bool? good, TabItem? opens = null)
     {
         var panel = new StackPanel();
-        var heading = new TextBlock { Text = title.ToUpperInvariant(), FontSize = 12, FontWeight = FontWeights.SemiBold };
-        heading.SetResourceReference(ForegroundProperty, "Muted");
+        var heading = new TextBlock { Text = title.ToUpperInvariant(), FontSize = 12, FontWeight = FontWeight.SemiBold };
+        heading.UseResource(ForegroundProperty, "Muted");
         panel.Children.Add(heading);
-        panel.Children.Add(new TextBlock { Text = figure, FontSize = 30, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 3, 0, 0) });
+        panel.Children.Add(new TextBlock { Text = figure, FontSize = 30, FontWeight = FontWeight.SemiBold, Margin = new Thickness(0, 3, 0, 0) });
         var about = new TextBlock { Text = caption, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 2, 0, 0) };
-        about.SetResourceReference(ForegroundProperty, "Muted");
+        about.UseResource(ForegroundProperty, "Muted");
         panel.Children.Add(about);
         if (status != null)
         {
-            var line = new TextBlock { Text = status, TextWrapping = TextWrapping.Wrap, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 8, 0, 0) };
-            if (good != null) line.SetResourceReference(ForegroundProperty, good == true ? "Good" : "Warn");
+            var line = new TextBlock { Text = status, TextWrapping = TextWrapping.Wrap, FontWeight = FontWeight.SemiBold, Margin = new Thickness(0, 8, 0, 0) };
+            if (good != null) line.UseResource(ForegroundProperty, good == true ? "Good" : "Warn");
             panel.Children.Add(line);
         }
 
-        var card = new Border { Style = (Style)FindResource("Card"), Margin = new Thickness(0, 0, 12, 12), Padding = new Thickness(18, 12, 18, 12) };
+        var card = new Border { Classes = { "card" }, Margin = new Thickness(0, 0, 12, 12), Padding = new Thickness(18, 12, 18, 12) };
         if (opens != null)
         {
             var open = new TextBlock { Text = $"Open {opens.Header} →", Margin = new Thickness(0, 8, 0, 0), VerticalAlignment = VerticalAlignment.Bottom };
-            open.SetResourceReference(ForegroundProperty, "Accent");
+            open.UseResource(ForegroundProperty, "Accent");
             var dock = new DockPanel();
             DockPanel.SetDock(open, Dock.Bottom);
             dock.Children.Add(open);
             dock.Children.Add(panel);
             card.Child = dock;
-            card.Cursor = Cursors.Hand;
-            card.ToolTip = $"Open the {opens.Header} tab";
-            card.MouseLeftButtonUp += (_, _) => Tabs.SelectedItem = opens;
+            card.Cursor = new Avalonia.Input.Cursor(Avalonia.Input.StandardCursorType.Hand);
+            ToolTip.SetTip(card, $"Open the {opens.Header} tab");
+            card.Tapped += (_, _) => Tabs.SelectedItem = opens;
         }
         else card.Child = panel;
         return card;
@@ -272,10 +277,10 @@ public partial class PerformanceManiaView
                 group = item.Group;
                 var heading = new TextBlock
                 {
-                    Text = group.ToUpperInvariant(), FontSize = 12, FontWeight = FontWeights.SemiBold,
+                    Text = group.ToUpperInvariant(), FontSize = 12, FontWeight = FontWeight.SemiBold,
                     Margin = new Thickness(0, RecPanel.Children.Count == 0 ? 0 : 14, 0, 10),
                 };
-                heading.SetResourceReference(ForegroundProperty, "Muted");
+                heading.UseResource(ForegroundProperty, "Muted");
                 RecPanel.Children.Add(heading);
             }
 
@@ -283,12 +288,12 @@ public partial class PerformanceManiaView
             box.Click += (_, _) => { item.Selected = box.IsChecked == true; ShowRecommendationTotal(); };
             var text = new StackPanel();
             var title = new TextBlock { TextWrapping = TextWrapping.Wrap };
-            title.Inlines.Add(new Run(item.Title) { FontWeight = FontWeights.SemiBold, FontSize = 14 });
+            title.Inlines!.Add(new Run(item.Title) { FontWeight = FontWeight.SemiBold, FontSize = 14 });
             if (!item.CanUndo)
             {
                 var note = new Run("     cannot be undone");
-                note.SetResourceReference(TextElement.ForegroundProperty, "Warn");
-                title.Inlines.Add(note);
+                note.UseResource(TextElement.ForegroundProperty, "Warn");
+                title.Inlines!.Add(note);
             }
             text.Children.Add(title);
             var why = Paragraph(item.Why, "Muted", 2);
@@ -310,7 +315,7 @@ public partial class PerformanceManiaView
         RecNote.Text = _recommendations.Count == 0 ? "Nothing to recommend."
             : $"{ticked} of {_recommendations.Count} changes ticked. Untick any you do not want, then apply the rest together." +
               (UpdateService.IsElevated ? "" : "  Without administrator rights some of them will be refused.");
-        RecNote.SetResourceReference(ForegroundProperty, "Muted");
+        RecNote.UseResource(ForegroundProperty, "Muted");
         RecApplyButton.IsEnabled = ticked > 0 && !_dashBusy;
         RecApplyButton.Content = ticked == 1 ? "Apply 1 change" : $"Apply {ticked} changes";
     }
@@ -323,13 +328,13 @@ public partial class PerformanceManiaView
         ShowRecommendationTotal();
     }
 
-    private void TickAll_Click(object sender, RoutedEventArgs e) => TickRecommendations(_ => true);
+    private void TickAll_Click(object? sender, RoutedEventArgs e) => TickRecommendations(_ => true);
 
-    private void TickNone_Click(object sender, RoutedEventArgs e) => TickRecommendations(_ => false);
+    private void TickNone_Click(object? sender, RoutedEventArgs e) => TickRecommendations(_ => false);
 
-    private void TickRecommended_Click(object sender, RoutedEventArgs e) => TickRecommendations(r => r.Group != GroupOptional);
+    private void TickRecommended_Click(object? sender, RoutedEventArgs e) => TickRecommendations(r => r.Group != GroupOptional);
 
-    private async void ApplyRecommendations_Click(object sender, RoutedEventArgs e)
+    private async void ApplyRecommendations_Click(object? sender, RoutedEventArgs e)
     {
         var chosen = _recommendations.Where(r => r.Selected).ToList();
         if (chosen.Count == 0 || _dashBusy) return;
@@ -341,14 +346,14 @@ public partial class PerformanceManiaView
                       (junk.Count > 0
                           ? $"Deleting files ({JunkFiles.Size(junk.Sum(c => c.Bytes))}) cannot be undone. Everything else is recorded under Change history, where each change can be undone."
                           : "Each change is recorded under Change history, where it can be undone.");
-        var answer = MessageBox.Show(Window.GetWindow(this)!, text, "System Mania", MessageBoxButton.YesNo,
+        var answer = await MessageBox.ShowAsync(Ui.WindowOf(this), text, "System Mania", MessageBoxButton.YesNo,
             junk.Count > 0 ? MessageBoxImage.Warning : MessageBoxImage.Question, MessageBoxResult.No);
         if (answer != MessageBoxResult.Yes) return;
 
         _dashBusy = true;
         RecApplyButton.IsEnabled = DashRefreshButton.IsEnabled = false;
         RecNote.Text = "Making the changes…";
-        RecNote.SetResourceReference(ForegroundProperty, "Muted");
+        RecNote.UseResource(ForegroundProperty, "Muted");
 
         var (made, problems, freed) = await Task.Run(() =>
         {

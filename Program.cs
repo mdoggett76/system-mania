@@ -1,5 +1,7 @@
 using System.ComponentModel;
 using System.Diagnostics;
+using Avalonia;
+using Avalonia.Controls;
 using Velopack;
 
 namespace SystemMania;
@@ -44,8 +46,27 @@ public static class Program
         // settings) needs administrator rights, so it asks for them once, as it starts.
         if (WantsElevation(args) && RelaunchElevated(args)) return;
 
-        new App().Run();
+        // SystemMania.exe --report <file> : write the inventory and available updates to a text file, no window.
+        int report = Array.IndexOf(args, "--report");
+        if (report >= 0 && report + 1 < args.Length)
+        {
+            Environment.Exit(App.WriteReport(args[report + 1]));
+            return;
+        }
+
+        // SystemMania.exe --install-driver <request file> : the elevated copy the app starts to put
+        // an earlier driver version back. No window; the result goes to the file the request names.
+        int helper = Array.IndexOf(args, DriverRollback.HelperSwitch);
+        if (helper >= 0 && helper + 1 < args.Length)
+        {
+            Environment.Exit(Task.Run(() => DriverRollback.RunHelper(args[helper + 1])).GetAwaiter().GetResult());
+            return;
+        }
+
+        BuildAvaloniaApp().StartWithClassicDesktopLifetime(args, ShutdownMode.OnExplicitShutdown);
     }
+
+    public static AppBuilder BuildAvaloniaApp() => AppBuilder.Configure<App>().UsePlatformDetect().LogToTrace();
 
     private static bool WantsElevation(string[] args) =>
         !UpdateService.IsElevated &&

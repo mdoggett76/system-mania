@@ -2,8 +2,13 @@ using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.IO;
 using System.Text.RegularExpressions;
-using System.Windows;
-using System.Windows.Controls;
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
+using Avalonia.Interactivity;
+using Avalonia.Layout;
+using Avalonia.Media;
+using Avalonia.Threading;
 
 namespace SystemMania;
 
@@ -179,8 +184,6 @@ public class AppManiaView : ManiaPage
         _check = Ui.Button("Check for program updates", () => _ = CheckAsync(), primary: true);
         _update = Ui.Button("Update the ticked programs", () => _ = UpdateAsync());
         _update.IsEnabled = false;
-        _grid.IsReadOnly = false;
-        foreach (var column in _grid.Columns) column.IsReadOnly = true;
         _grid.Columns.Insert(0, Ui.TickColumn("Selected"));
         _grid.Columns[1].MinWidth = 200;
         _grid.ItemsSource = _rows;
@@ -198,7 +201,7 @@ public class AppManiaView : ManiaPage
                             "its licence terms, as installing it by hand would. Close a program before updating it; some updates show their own installer or ask for administrator rights.", 12);
         note.Margin = new Thickness(0, 8, 0, 0);
 _detail.Margin = new Thickness(0, 8, 0, 0);
-        _detail.Visibility = Visibility.Collapsed;
+        _detail.IsVisible = false;
         var layout = new DockPanel();
         DockPanel.SetDock(_detail, Dock.Bottom);
         DockPanel.SetDock(top, Dock.Top);
@@ -233,13 +236,12 @@ _detail.Margin = new Thickness(0, 8, 0, 0);
     {
         var row = _grid.SelectedItem is ProgramUpdate { Detail.Length: > 0 } chosen ? chosen : _rows.FirstOrDefault(r => r.Detail.Length > 0);
         _detail.Text = row == null ? "" : $"{row.Name}:  {row.Detail}";
-        _detail.Visibility = row == null ? Visibility.Collapsed : Visibility.Visible;
+        _detail.IsVisible = row != null;
     }
 
     private async Task UpdateAsync()
     {
         if (_busy) return;
-        _grid.CommitEdit(DataGridEditingUnit.Row, true);
         var chosen = _rows.Where(r => r.Selected && r.Status != "Updated").ToList();
         if (chosen.Count == 0) return;
         _busy = true;

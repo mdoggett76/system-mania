@@ -3,9 +3,15 @@ using System.IO;
 using System.IO.Enumeration;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
-using System.Windows;
-using System.Windows.Controls;
-using System.Windows.Input;
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
+using Avalonia.Controls.Templates;
+using Avalonia.Input;
+using Avalonia.Interactivity;
+using Avalonia.Layout;
+using Avalonia.Media;
+using Avalonia.Threading;
 
 namespace SystemMania;
 
@@ -194,9 +200,10 @@ public class SpaceMapView : ManiaPage
         public string FilesText { get; set; } = "";
     }
 
-    private sealed class DuplicateRow
+    private sealed class DuplicateRow : Observable
     {
-        public bool Selected { get; set; }
+        private bool _selected;
+        public bool Selected { get => _selected; set => Set(ref _selected, value); }
         public FileEntry File = null!;
         public string Group { get; set; } = "";
         public string Name { get; set; } = "";
@@ -210,7 +217,7 @@ public class SpaceMapView : ManiaPage
     private readonly TextBlock _status = Ui.Muted("Choose a volume and scan it to see which folders and files take up the space.");
     private readonly TextBlock _where = Ui.Text("", 13, true);
     private readonly DataGrid _folders, _files, _dupes;
-    private readonly TabControl _tabs = new() { Background = System.Windows.Media.Brushes.Transparent, BorderThickness = new Thickness(0), Padding = new Thickness(0, 8, 0, 0) };
+    private readonly TabControl _tabs = new() { Padding = new Thickness(0, 8, 0, 0) };
     private readonly ObservableCollection<DuplicateRow> _dupeRows = new();
     private SpaceScan? _result;
     private FolderNode? _current;
@@ -220,10 +227,10 @@ public class SpaceMapView : ManiaPage
     {
         _scan = Ui.Button("Scan", () => _ = ScanAsync(), primary: true);
         _cancelButton = Ui.Button("Stop", () => _cancel?.Cancel());
-        _cancelButton.Visibility = Visibility.Collapsed;
+        _cancelButton.IsVisible = false;
         _up = Ui.Button("↑  Up", () => { if (_current?.Parent != null) Show(_current.Parent); });
         _duplicates = Ui.Button("Find duplicates", () => _ = FindDuplicatesAsync(), tip: "Compares the contents of every file of 1 MB or more on the scanned volume");
-        _recycle = Ui.Button("Send ticked files to the Recycle Bin", RecycleTicked);
+        _recycle = Ui.Button("Send ticked files to the Recycle Bin", () => _ = RecycleTickedAsync());
         _up.IsEnabled = _duplicates.IsEnabled = _recycle.IsEnabled = false;
 
         var top = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 4, 0, 8) };
@@ -234,9 +241,9 @@ public class SpaceMapView : ManiaPage
         top.Children.Add(_status);
 
         _folders = Ui.Grid(("Folder", "Name", 0), ("Size", "SizeText", 110), ("Share", "ShareText", 70), ("Files", "FilesText", 100));
-        _folders.Columns.Insert(2, new DataGridTemplateColumn { Header = "", Width = 190, CellTemplate = BarTemplate() });
-        _folders.MouseDoubleClick += (_, _) => { if (_folders.SelectedItem is Row { Node: { Children.Count: > 0 } node }) Show(node); };
-        _folders.PreviewKeyDown += (_, e) => { if (e.Key == Key.Enter && _folders.SelectedItem is Row { Node: { Children.Count: > 0 } node }) { Show(node); e.Handled = true; } };
+        _folders.Columns.Insert(2, new DataGridTemplateColumn { Header = "", Width = new DataGridLength(190), CellTemplate = BarTemplate() });
+        _folders.DoubleTapped += (_, _) => { if (_folders.SelectedItem is Row { Node: { Children.Count: > 0 } node }) Show(node); };
+        _folders.AddHandler(KeyDownEvent, (_, e) => { if (e.Key == Key.Enter && _folders.SelectedItem is Row { Node: { Children.Count: > 0 } node }) { Show(node); e.Handled = true; } }, RoutingStrategies.Tunnel);
         var folderBar = new DockPanel { Margin = new Thickness(0, 0, 0, 8) };
         folderBar.Children.Add(_up);
         var open = Ui.Button("Open in Explorer", () => { if (_current != null) Ui.Open(_folders.SelectedItem is Row { Node: { } n } ? n.Path : _current.Path); });
@@ -255,7 +262,7 @@ public class SpaceMapView : ManiaPage
         folderTab.Children.Add(_folders);
 
         _files = Ui.Grid(("File", "Name", 280), ("Size", "SizeText", 100), ("Changed", "ModifiedText", 100), ("Folder", "Folder", 0));
-        _files.MouseDoubleClick += (_, _) => { if (_files.SelectedItem is FileEntry file) Ui.ShowInExplorer(file.Path); };
+        _files.DoubleTapped += (_, _) => { if (_files.SelectedItem is FileEntry file) Ui.ShowInExplorer(file.Path); };
         var filesTab = new DockPanel();
         var filesHint = Ui.Muted("The 300 largest files on the volume. Double-click one to show it in Explorer.", 12);
         filesHint.Margin = new Thickness(0, 6, 0, 0);
@@ -264,11 +271,9 @@ public class SpaceMapView : ManiaPage
         filesTab.Children.Add(_files);
 
         _dupes = Ui.Grid(("Set", "Group", 60), ("File", "Name", 250), ("Size", "SizeText", 100), ("Changed", "ModifiedText", 100), ("Folder", "Folder", 0));
-        _dupes.IsReadOnly = false;
-        foreach (var column in _dupes.Columns) column.IsReadOnly = true;
         _dupes.Columns.Insert(0, Ui.TickColumn("Selected"));
         _dupes.ItemsSource = _dupeRows;
-        _dupes.MouseDoubleClick += (_, _) => { if (_dupes.SelectedItem is DuplicateRow row) Ui.ShowInExplorer(row.File.Path); };
+        _dupes.DoubleTapped += (_, _) => { if (_dupes.SelectedItem is DuplicateRow row) Ui.ShowInExplorer(row.File.Path); };
         var dupeBar = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 8) };
         dupeBar.Children.Add(_duplicates);
         dupeBar.Children.Add(Ui.Button("Tick all but the oldest of each set", () => TickExtras()));
@@ -295,17 +300,16 @@ public class SpaceMapView : ManiaPage
         Ui.OnFirstShow(this, LoadVolumes);
     }
 
-    private static DataTemplate BarTemplate()
+    private static FuncDataTemplate<Row> BarTemplate() => new((_, _) =>
     {
-        var bar = new FrameworkElementFactory(typeof(System.Windows.Shapes.Rectangle));
-        bar.SetValue(HeightProperty, 9.0);
-        bar.SetValue(System.Windows.Shapes.Rectangle.RadiusXProperty, 3.0);
-        bar.SetValue(System.Windows.Shapes.Rectangle.RadiusYProperty, 3.0);
-        bar.SetValue(HorizontalAlignmentProperty, HorizontalAlignment.Left);
-        bar.SetBinding(WidthProperty, new System.Windows.Data.Binding("BarWidth"));
-        bar.SetResourceReference(System.Windows.Shapes.Shape.FillProperty, "Accent");
-        return new DataTemplate { VisualTree = bar };
-    }
+        var bar = new Avalonia.Controls.Shapes.Rectangle
+        {
+            Height = 9, RadiusX = 3, RadiusY = 3, HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(10, 0, 0, 0),
+            [!WidthProperty] = new Avalonia.Data.Binding("BarWidth"),
+        };
+        bar.UseResource(Avalonia.Controls.Shapes.Shape.FillProperty, "Accent");
+        return bar;
+    });
 
     private void LoadVolumes()
     {
@@ -323,7 +327,7 @@ public class SpaceMapView : ManiaPage
         if (_volume.SelectedItem is not ComboBoxItem { Tag: string root }) return;
         _cancel = new CancellationTokenSource();
         _scan.IsEnabled = _duplicates.IsEnabled = false;
-        _cancelButton.Visibility = Visibility.Visible;
+        _cancelButton.IsVisible = true;
         var scan = new SpaceScan();
         var watch = System.Diagnostics.Stopwatch.StartNew();
         var progress = new Progress<(string Path, long Files)>(p => _status.Text = $"{p.Files:N0} files…  {p.Path}");
@@ -345,7 +349,7 @@ public class SpaceMapView : ManiaPage
         finally
         {
             _scan.IsEnabled = true;
-            _cancelButton.Visibility = Visibility.Collapsed;
+            _cancelButton.IsVisible = false;
         }
     }
 
@@ -373,7 +377,7 @@ public class SpaceMapView : ManiaPage
         if (_result == null) return;
         _cancel = new CancellationTokenSource();
         _duplicates.IsEnabled = _scan.IsEnabled = false;
-        _cancelButton.Visibility = Visibility.Visible;
+        _cancelButton.IsVisible = true;
         var progress = new Progress<(string Path, double Done)>(p => _status.Text = $"Comparing files… {p.Done:0%}   {p.Path}");
         try
         {
@@ -398,7 +402,7 @@ public class SpaceMapView : ManiaPage
         finally
         {
             _duplicates.IsEnabled = _scan.IsEnabled = true;
-            _cancelButton.Visibility = Visibility.Collapsed;
+            _cancelButton.IsVisible = false;
         }
     }
 
@@ -413,12 +417,10 @@ public class SpaceMapView : ManiaPage
                 first = false;
             }
         }
-        _dupes.Items.Refresh();
     }
 
-    private void RecycleTicked()
+    private async Task RecycleTickedAsync()
     {
-        _dupes.CommitEdit(DataGridEditingUnit.Row, true);
         var ticked = _dupeRows.Where(r => r.Selected).ToList();
         if (ticked.Count == 0)
         {
@@ -429,12 +431,12 @@ public class SpaceMapView : ManiaPage
         var whole = ticked.GroupBy(r => r.Group).Where(g => g.Count() == _dupeRows.Count(r => r.Group == g.Key)).ToList();
         if (whole.Count > 0)
         {
-            MessageBox.Show(Window.GetWindow(this), $"In {whole.Count} set(s) every copy is ticked, which would remove the file altogether. Untick one copy in each set.",
+            await MessageBox.ShowAsync(Ui.WindowOf(this), $"In {whole.Count} set(s) every copy is ticked, which would remove the file altogether. Untick one copy in each set.",
                 "System Mania", MessageBoxButton.OK, MessageBoxImage.Warning);
             return;
         }
         long size = ticked.Sum(r => r.File.Size);
-        if (MessageBox.Show(Window.GetWindow(this), $"Send {ticked.Count:N0} files ({Disks.FormatSize(size)}) to the Recycle Bin?\n\nThey can be put back from the Recycle Bin until it is emptied.",
+        if (await MessageBox.ShowAsync(Ui.WindowOf(this), $"Send {ticked.Count:N0} files ({Disks.FormatSize(size)}) to the Recycle Bin?\n\nThey can be put back from the Recycle Bin until it is emptied.",
                 "System Mania", MessageBoxButton.OKCancel, MessageBoxImage.Question) != MessageBoxResult.OK) return;
         int moved = 0;
         foreach (var row in ticked)
