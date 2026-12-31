@@ -29,6 +29,13 @@
     <Error Text="The common folder is empty. Run: git submodule update --init" />
   </Target>
 
+  <!-- The drawing library brings 100 MB of its own debugging symbols, which no one needs installed. -->
+  <Target Name="LeaveOutNativeSymbols" AfterTargets="ComputeResolvedFilesToPublishList">
+    <ItemGroup>
+      <ResolvedFileToPublish Remove="@(ResolvedFileToPublish)" Condition="'%(Extension)' == '.pdb' and $([System.String]::new('%(Filename)').StartsWith('lib'))" />
+    </ItemGroup>
+  </Target>
+
   <ItemGroup>
     <!-- Mania-series artwork, made with the shared scripts (see artwork\README.md). -->
     <AvaloniaResource Include="artwork\app-icon-256.png" />
