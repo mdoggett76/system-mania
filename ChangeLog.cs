@@ -104,6 +104,7 @@ public static class ChangeLog
                     "Service" => Services.Configure(step.Service, step.StartMode, step.Delayed)
                                  ?? (step.WasRunning ? Services.Start(step.Service) : null),
                     "Task" => Tool.Run("schtasks.exe", "/Change", "/TN", step.TaskPath, "/ENABLE"),
+                    "Power" => PowerPlans.Undo(step),
                     _ => "Unknown kind of change.",
                 };
                 if (problem != null) problems.Add(problem);

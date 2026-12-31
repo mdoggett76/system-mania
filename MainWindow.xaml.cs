@@ -40,9 +40,28 @@ public partial class MainWindow : Window
         // Title bar follows the light/dark palette, including when Windows switches while open.
         SourceInitialized += (_, _) => Theme.ApplyTitleBar(this);
         Action themeChanged = () => Theme.ApplyTitleBar(this);
+        SetUpNav();
         Theme.Changed += themeChanged;
         Closed += (_, _) => Theme.Changed -= themeChanged;
 
+        // The throttling watch keeps an eye on the PC for as long as the app is open.
+        ContentRendered += (_, _) => MonitorHub.Start();
+        // Alerts arrive as Windows notifications; clicking one opens Monitor Mania's list of them.
+        Tray.Start(this, _ =>
+        {
+            if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal;
+            Activate();
+            Sections.SelectedItem = MonitorSection;
+            MonitorTabs.SelectedItem = AlertsTab;
+        });
+        ContentRendered += (_, _) => { if (AppSettings.Current.MiniMonitor) MiniMonitorWindow.Toggle(true); };
+        Closed += (_, _) => { if (MiniMonitorWindow.IsOpen) { bool keep = AppSettings.Current.MiniMonitor; MiniMonitorWindow.Toggle(false); AppSettings.Current.MiniMonitor = keep; AppSettings.Save(); } };
+        Home.Navigate += name =>
+        {
+            var section = Sections.Items.OfType<TabItem>().FirstOrDefault(t => (string)t.Header == name);
+            if (section != null) Sections.SelectedItem = section;
+        };
+        ShowDriverChrome();
         ContentRendered += (_, _) => Dispatcher.BeginInvoke(SetUpBackgroundService,
             System.Windows.Threading.DispatcherPriority.ApplicationIdle);
         Loaded += async (_, _) =>
@@ -53,6 +72,9 @@ public partial class MainWindow : Window
             if (_autoScan) await ScanAsync();
         };
     }
+
+    /// <summary>The wordmark keeps its own colours in the standard looks and takes the theme's in a Theme Mania theme.</summary>
+    private void Theme_Click(object sender, RoutedEventArgs e) => new ThemeWindow(this).ShowDialog();
 
     /// <summary>The header's buttons and the status bar belong to Driver Mania.</summary>
     // ---------- Background service ----------
@@ -73,10 +95,18 @@ public partial class MainWindow : Window
     private void Sections_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
         if (!ReferenceEquals(e.OriginalSource, Sections)) return; // not a list or inner tab
-        bool drivers = ReferenceEquals(Sections.SelectedItem, DriverSection);
-        HeaderButtons.Visibility = drivers ? Visibility.Visible : Visibility.Hidden;
-        StatusBar.Visibility = drivers ? Visibility.Visible : Visibility.Collapsed;
+        ShowSectionInNav();
+        ShowDriverChrome();
     }
+
+    private void ShowDriverChrome()
+    {
+        bool drivers = ReferenceEquals(Sections.SelectedItem, DriverSection);
+        HeaderButtons.Visibility = drivers ? Visibility.Visible : Visibility.Collapsed;
+        DriverStatus.Visibility = drivers ? Visibility.Visible : Visibility.Hidden;
+    }
+
+    private void Mini_Click(object sender, RoutedEventArgs e) => MiniMonitorWindow.Toggle();
 
     // ---------- Inventory ----------
 
@@ -190,6 +220,7 @@ public partial class MainWindow : Window
 
             _updates.Clear();
             foreach (var update in manufacturer.Updates.Concat(updates)) _updates.Add(update);
+            Health.PendingDriverUpdates = _updates.Count(UpdatesFilter);
             UpdateService.Match(_inventory, _updates);
             ApplyDefaultSort();
             _inventoryView.Refresh();

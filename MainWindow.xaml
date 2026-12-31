@@ -8,22 +8,20 @@
 
 
     <Grid>
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition x:Name="NavColumn" Width="272"/>
+            <ColumnDefinition Width="*"/>
+        </Grid.ColumnDefinitions>
+
+    <Grid Grid.Column="1">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="*"/>
             <RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
 
-        <!-- Header -->
-        <!-- A light band in both light and dark mode: the wordmark runs from light blue to
-             navy, and its navy half would disappear on a dark background. -->
-        <Border Grid.Row="0" Padding="24,14" BorderBrush="#9DB6DC" BorderThickness="0,0,0,1">
-            <Border.Background>
-                <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
-                    <GradientStop Color="#FFFFFF" Offset="0"/>
-                    <GradientStop Color="#D5E5FA" Offset="1"/>
-                </LinearGradientBrush>
-            </Border.Background>
+        <!-- Header: the tool in view, this PC, and the buttons that are not tied to one tool. -->
+        <Border Grid.Row="0" Padding="20,12,20,12" BorderBrush="{DynamicResource Line}" BorderThickness="0,0,0,1">
             <DockPanel>
                 <StackPanel x:Name="HeaderButtons" DockPanel.Dock="Right" Orientation="Horizontal"
                             VerticalAlignment="Center">
@@ -31,28 +29,34 @@
                     <Button Content="Scan for updates" Style="{StaticResource PrimaryButton}"
                             Margin="10,0,0,0" Click="Scan_Click"/>
                 </StackPanel>
+                <Button DockPanel.Dock="Right" Content="Mini monitor" Style="{StaticResource FlatButton}"
+                        VerticalAlignment="Center" Margin="0,0,10,0" Click="Mini_Click"
+                        ToolTip="Shows or hides a small always-on-top readout of the processor, graphics and memory"/>
+                <Button DockPanel.Dock="Right" Content="Theme…" Style="{StaticResource FlatButton}"
+                        VerticalAlignment="Center" Margin="0,0,10,0" Click="Theme_Click"
+                        ToolTip="Choose System Mania's colours, including the fifteen Theme Mania themes"/>
                 <Button DockPanel.Dock="Right" Content="Background checks…" Style="{StaticResource FlatButton}"
                         VerticalAlignment="Center" Margin="0,0,10,0" Click="Schedule_Click"
                         ToolTip="Choose how often System Mania checks for drivers, tests the disks and runs benchmarks by itself"/>
-                <Image DockPanel.Dock="Left" Source="/artwork/app-icon-256.png" Width="46" Height="46"
-                       Margin="0,0,14,0" VerticalAlignment="Center"
-                       RenderOptions.BitmapScalingMode="HighQuality"/>
-                <StackPanel>
-                    <StackPanel Orientation="Horizontal">
-                        <Image Source="/artwork/logo.png" Height="27" VerticalAlignment="Center"
-                               RenderOptions.BitmapScalingMode="HighQuality"/>
-                        <TextBlock x:Name="VersionText" FontSize="13" FontWeight="SemiBold" Foreground="#1D4FC4"
-                                   VerticalAlignment="Bottom" Margin="12,0,0,2"/>
-                    </StackPanel>
-                    <TextBlock x:Name="MachineText" Foreground="#3A4A68" Margin="0,6,0,0"
+                <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
+                    <TextBlock x:Name="SectionTitle" FontSize="19" FontWeight="SemiBold" Foreground="{DynamicResource Ink}" Text="Home"/>
+                    <TextBlock x:Name="MachineText" Foreground="{DynamicResource Muted}" Margin="0,3,0,0" FontSize="12"
                                Text="Reading this PC…" TextTrimming="CharacterEllipsis"/>
                 </StackPanel>
             </DockPanel>
         </Border>
 
-        <!-- The three tools -->
-        <TabControl x:Name="Sections" Grid.Row="1" Margin="16,14,16,10" Background="Transparent"
-                    BorderThickness="0" Padding="0,12,0,0" SelectionChanged="Sections_SelectionChanged">
+        <!-- The tools. They are chosen in the panel down the left, so the row of tabs is not drawn. -->
+        <TabControl x:Name="Sections" Grid.Row="1" Margin="16,12,16,10" Background="Transparent"
+                    BorderThickness="0" Padding="0" SelectionChanged="Sections_SelectionChanged">
+            <TabControl.Template>
+                <ControlTemplate TargetType="TabControl">
+                    <ContentPresenter x:Name="PART_SelectedContentHost" ContentSource="SelectedContent" Margin="{TemplateBinding Padding}"/>
+                </ControlTemplate>
+            </TabControl.Template>
+        <TabItem x:Name="HomeSection" Header="Home" Style="{StaticResource SectionTab}">
+            <local:HomeView x:Name="Home"/>
+        </TabItem>
         <TabItem x:Name="DriverSection" Header="Driver Mania" Style="{StaticResource SectionTab}">
         <TabControl x:Name="Tabs" Background="Transparent"
                     BorderThickness="0" Padding="0,10,0,0">
@@ -257,27 +261,115 @@
             </TabItem>
         </TabControl>
         </TabItem>
+        <TabItem x:Name="AppSection" Header="App Mania" Style="{StaticResource SectionTab}">
+            <local:AppManiaView/>
+        </TabItem>
         <TabItem x:Name="DiskSection" Header="Disk Mania" Style="{StaticResource SectionTab}">
             <local:DiskManiaView/>
         </TabItem>
         <TabItem x:Name="BenchmarkSection" Header="Benchmark Mania" Style="{StaticResource SectionTab}">
-            <local:BenchmarkManiaView/>
+            <TabControl Background="Transparent" BorderThickness="0" Padding="0,10,0,0">
+                <TabItem Header="Benchmark" Padding="16,7"><local:BenchmarkManiaView/></TabItem>
+                <TabItem Header="Before and after" Padding="16,7"><local:BeforeAfterView/></TabItem>
+                <TabItem Header="Compare with others" Padding="16,7"><local:CompareView/></TabItem>
+                <TabItem Header="Stress test" Padding="16,7"><local:StressTestView/></TabItem>
+            </TabControl>
         </TabItem>
         <TabItem x:Name="PerformanceSection" Header="Performance Mania" Style="{StaticResource SectionTab}">
             <local:PerformanceManiaView/>
+        </TabItem>
+        <TabItem x:Name="MonitorSection" Header="Monitor Mania" Style="{StaticResource SectionTab}">
+            <TabControl x:Name="MonitorTabs" Background="Transparent" BorderThickness="0" Padding="0,10,0,0">
+                <TabItem Header="Live" Padding="16,7"><local:MonitorManiaView/></TabItem>
+                <TabItem x:Name="AlertsTab" Header="Alerts" Padding="16,7"><local:AlertsView/></TabItem>
+                <TabItem Header="Battery" Padding="16,7"><local:BatteryView/></TabItem>
+            </TabControl>
+        </TabItem>
+        <TabItem x:Name="CrashSection" Header="Crash Mania" Style="{StaticResource SectionTab}">
+            <local:CrashManiaView/>
+        </TabItem>
+        <TabItem x:Name="NetworkSection" Header="Network Mania" Style="{StaticResource SectionTab}">
+            <local:NetworkManiaView/>
+        </TabItem>
+        <TabItem x:Name="SecuritySection" Header="Security Mania" Style="{StaticResource SectionTab}">
+            <local:SecurityManiaView/>
         </TabItem>
         </TabControl>
 
         <!-- Status bar -->
         <Border x:Name="StatusBar" Grid.Row="2" Background="{DynamicResource Surface}" BorderBrush="{DynamicResource Line}" BorderThickness="0,1,0,0"
-                Padding="18,9">
+                Padding="18,6">
             <DockPanel>
-                <ProgressBar x:Name="Progress" DockPanel.Dock="Right" Width="180" Height="6"
-                             IsIndeterminate="True" Visibility="Collapsed" VerticalAlignment="Center"
-                             Foreground="{DynamicResource Accent}" BorderThickness="0" Background="{DynamicResource Track}"/>
-                <TextBlock x:Name="StatusText" Text="Ready" Foreground="{DynamicResource Muted}"
-                           TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+                <TextBlock x:Name="VersionText" DockPanel.Dock="Right" FontSize="12" Foreground="{DynamicResource Muted}"
+                           VerticalAlignment="Center" Margin="16,0,0,0"/>
+                <DockPanel x:Name="DriverStatus">
+                    <ProgressBar x:Name="Progress" DockPanel.Dock="Right" Width="180" Height="6"
+                                 IsIndeterminate="True" Visibility="Collapsed" VerticalAlignment="Center"
+                                 Foreground="{DynamicResource Accent}" BorderThickness="0" Background="{DynamicResource Track}"/>
+                    <TextBlock x:Name="StatusText" Text="Ready" Foreground="{DynamicResource Muted}"
+                               TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+                </DockPanel>
             </DockPanel>
         </Border>
+    </Grid>
+
+        <!-- The bar that stands in for the panel while it is unpinned: the logo on its side. The
+             pointer over it, or a click, slides the panel out. -->
+        <Button x:Name="NavStrip" Grid.Column="0" Visibility="Collapsed" Cursor="Hand" Focusable="True"
+                AutomationProperties.Name="Show the list of tools" ToolTip="Show the list of tools">
+            <Button.Template>
+                <ControlTemplate TargetType="Button">
+                    <Border Background="{DynamicResource Surface}" BorderBrush="{DynamicResource Line}" BorderThickness="0,0,1,0">
+                        <StackPanel VerticalAlignment="Top" Margin="0,12,0,0">
+                            <Border Background="{DynamicResource HeaderBg}" BorderBrush="{DynamicResource HeaderLine}" BorderThickness="1"
+                                    CornerRadius="6" Margin="0,2,0,0" Padding="4,10" HorizontalAlignment="Center">
+                                <Image Source="/artwork/logo.png" Width="170" Height="17" Stretch="Uniform" RenderOptions.BitmapScalingMode="HighQuality">
+                                    <Image.LayoutTransform><RotateTransform Angle="-90"/></Image.LayoutTransform>
+                                </Image>
+                            </Border>
+                        </StackPanel>
+                    </Border>
+                </ControlTemplate>
+            </Button.Template>
+        </Button>
+
+        <!-- The panel of tools. Pinned, it keeps its place down the left; unpinned, it slides out over the tools. -->
+        <Grid x:Name="NavHost" Grid.ColumnSpan="2" HorizontalAlignment="Left" Panel.ZIndex="10">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="272"/>
+                <ColumnDefinition Width="Auto"/>
+            </Grid.ColumnDefinitions>
+            <Grid.RenderTransform><TranslateTransform x:Name="NavSlide"/></Grid.RenderTransform>
+            <Border x:Name="NavPanel" Background="{DynamicResource Surface}" BorderBrush="{DynamicResource Line}" BorderThickness="0,0,1,0">
+                <DockPanel>
+                    <!-- The logo keeps its own colours in every theme, on the light plate it was drawn for. -->
+                    <Border DockPanel.Dock="Top" Background="{DynamicResource HeaderBg}" BorderBrush="{DynamicResource HeaderLine}"
+                            BorderThickness="0,0,0,1" Padding="14,20,14,20">
+                        <Image Source="/artwork/logo.png" Height="24" HorizontalAlignment="Left"
+                               RenderOptions.BitmapScalingMode="HighQuality" AutomationProperties.Name="System Mania"/>
+                    </Border>
+                    <DockPanel DockPanel.Dock="Top" Margin="16,10,8,4">
+                        <Button x:Name="PinButton" DockPanel.Dock="Right" Style="{StaticResource FlatButton}" Padding="7" Click="Pin_Click"
+                                AutomationProperties.Name="Pin the list of tools">
+                            <Path x:Name="PinMark" Width="14" Height="14" Stretch="Uniform" StrokeThickness="1.8" StrokeStartLineCap="Round"
+                                  StrokeEndLineCap="Round" StrokeLineJoin="Round" Stroke="{DynamicResource Muted}"
+                                  Data="M9 3h6M10 3v6l-3 4h10l-3-4V3M12 13v8"/>
+                        </Button>
+                        <TextBlock Text="TOOLS" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource Muted}" VerticalAlignment="Center"/>
+                    </DockPanel>
+                    <ListBox x:Name="NavList" Margin="10,2,10,10" Background="Transparent" BorderThickness="0"
+                             ScrollViewer.HorizontalScrollBarVisibility="Disabled" ItemContainerStyle="{StaticResource NavItem}"
+                             AutomationProperties.Name="Tools" SelectionChanged="NavList_SelectionChanged"/>
+                </DockPanel>
+            </Border>
+            <Rectangle x:Name="NavShadow" Grid.Column="1" Width="18" IsHitTestVisible="False" Visibility="Collapsed">
+                <Rectangle.Fill>
+                    <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
+                        <GradientStop Color="#70000000" Offset="0"/>
+                        <GradientStop Color="#00000000" Offset="1"/>
+                    </LinearGradientBrush>
+                </Rectangle.Fill>
+            </Rectangle>
+        </Grid>
     </Grid>
 </Window>

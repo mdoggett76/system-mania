@@ -18,11 +18,23 @@ version of each, and finds, explains and installs available updates.
   the app saves what it finds on every run and the history builds up over time.
 - **Earlier driver versions** – from the update history, an earlier version of a driver can be
   installed again when Windows still holds it, for when a new driver causes trouble.
-- **Disk Mania** – details of each disk, live read/write activity, and a speed test that compares disks.
-- **Benchmark Mania** – CPU, memory and GPU benchmarks, saved over time and set beside the driver
-  updates made between runs.
-- **Light and dark** – follows the Windows app mode setting and switches live; `--theme dark` or
-  `--theme light` on the command line overrides it.
+- **Home** – a health score out of 100 with the reasons behind it, a timeline of everything on
+  record, and a monthly report saved as a web page.
+- **App Mania** – updates for installed programs through winget.
+- **Disk Mania** – details of each disk, live activity, speed tests judged against each drive's
+  rating, a life forecast, and where the space went (folder sizes, largest and duplicate files).
+- **Benchmark Mania** – CPU, memory and GPU benchmarks saved over time, "what changed?" when a
+  score falls, before-and-after comparison, a stress test, and comparison with results other
+  people shared (`community-results.json`).
+- **Performance Mania** – startup items, background services, registry, junk files, boot time,
+  power settings and profiles, with a history of every change and undo.
+- **Monitor Mania** – live readings, thermal throttling detection, resource alerts, battery
+  health and a mini monitor.
+- **Crash Mania** – blue screens, crashes and freezes, with what changed beforehand.
+- **Network Mania** – tests each leg of the connection and its speed.
+- **Security Mania** – a read-only check of the PC's protection.
+- **Themes** – follows Windows, light, dark, or any of the fifteen Theme Mania themes;
+  `--theme <name>` on the command line overrides it.
 - **Self-updating** – on start-up the splash screen checks this repository's releases and installs
   a newer version of System Mania automatically.
 

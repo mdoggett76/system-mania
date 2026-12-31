@@ -16,6 +16,9 @@ public partial class PerformanceManiaView : UserControl
     public PerformanceManiaView()
     {
         InitializeComponent();
+        // Tabs laid out in code sit before the change history, which stays last.
+        foreach (var tab in new[] { Ui.Tab("Boot time", new BootTimeView()), Ui.Tab("Power", new PowerPlanView()), Ui.Tab("Profiles", new ProfilesView()) })
+            Tabs.Items.Insert(Tabs.Items.IndexOf(HistoryTab), tab);
         IsVisibleChanged += async (_, _) =>
         {
             if (!IsVisible || _loaded) return;

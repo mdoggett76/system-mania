@@ -1,0 +1,96 @@
+<UserControl x:Class="SystemMania.MonitorManiaView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="clr-namespace:SystemMania"
+             Foreground="{DynamicResource Ink}">
+    <Grid Margin="0,10,0,0">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+        </Grid.RowDefinitions>
+
+        <!-- One tile per part of the PC -->
+        <UniformGrid x:Name="Tiles" Rows="1" Margin="0,0,-10,0"/>
+
+        <Grid Grid.Row="1" Margin="0,10,0,0">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="5*" MinWidth="420"/>
+                <ColumnDefinition Width="10"/>
+                <ColumnDefinition Width="4*" MinWidth="360"/>
+            </Grid.ColumnDefinitions>
+
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="*"/>
+                </Grid.RowDefinitions>
+
+                <!-- Heat and power -->
+                <Border Style="{StaticResource Card}" Padding="16,12">
+                    <DockPanel>
+                        <TextBlock DockPanel.Dock="Top" Text="HEAT AND POWER" FontSize="12" FontWeight="SemiBold"
+                                   Foreground="{DynamicResource Muted}"/>
+                        <TextBlock x:Name="HeatNote" DockPanel.Dock="Bottom" FontSize="12" TextWrapping="Wrap"
+                                   Foreground="{DynamicResource Muted}" Margin="0,6,0,0"/>
+                        <WrapPanel x:Name="Facts" DockPanel.Dock="Left" Orientation="Vertical" Width="210" Margin="0,8,10,0"/>
+                        <DockPanel Margin="0,8,0,0">
+                            <TextBlock x:Name="TempLegend" DockPanel.Dock="Top" FontSize="12" Margin="46,0,0,2"/>
+                            <local:LineChart x:Name="TempChart" Height="104" ZeroBased="False" Unit=" °C"/>
+                        </DockPanel>
+                    </DockPanel>
+                </Border>
+
+                <!-- Is anything being held back? -->
+                <Border Grid.Row="1" Style="{StaticResource Card}" Padding="16,12" Margin="0,10,0,0">
+                    <DockPanel>
+                        <TextBlock DockPanel.Dock="Top" Text="THROTTLING" FontSize="12" FontWeight="SemiBold"
+                                   Foreground="{DynamicResource Muted}"/>
+                        <StackPanel x:Name="StatusPanel" DockPanel.Dock="Top" Margin="0,8,0,0"/>
+                        <TextBlock x:Name="EventsNote" DockPanel.Dock="Top" TextWrapping="Wrap" Margin="0,4,0,6"
+                                   Foreground="{DynamicResource Muted}"/>
+                        <TextBlock x:Name="WindowsNote" DockPanel.Dock="Bottom" FontSize="12" TextWrapping="Wrap"
+                                   Foreground="{DynamicResource Muted}" Margin="0,6,0,0"/>
+                        <DataGrid x:Name="EventsGrid" AutoGenerateColumns="False" IsReadOnly="True" SelectionMode="Single"
+                                  MinHeight="60">
+                            <DataGrid.Columns>
+                                <DataGridTextColumn Header="When" Binding="{Binding WhenText}" Width="120"/>
+                                <DataGridTextColumn Header="Part" Binding="{Binding Part}" Width="110"/>
+                                <DataGridTextColumn Header="What happened" Binding="{Binding Cause}" Width="*"/>
+                                <DataGridTextColumn Header="Lasted" Binding="{Binding LastedText}" Width="70"/>
+                                <DataGridTextColumn Header="Peak" Binding="{Binding TempText}" Width="60"/>
+                            </DataGrid.Columns>
+                        </DataGrid>
+                    </DockPanel>
+                </Border>
+            </Grid>
+
+            <!-- What is using the PC -->
+            <Border Grid.Column="2" Style="{StaticResource Card}" Padding="16,12">
+                <DockPanel>
+                    <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8">
+                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                            <RadioButton x:Name="ByCpu" Content="CPU" Style="{StaticResource Segment}" IsChecked="True" Click="Sort_Click"/>
+                            <RadioButton x:Name="ByMemory" Content="Memory" Style="{StaticResource Segment}" Margin="6,0,0,0" Click="Sort_Click"/>
+                            <RadioButton x:Name="ByGpu" Content="GPU" Style="{StaticResource Segment}" Margin="6,0,0,0" Click="Sort_Click"/>
+                            <RadioButton x:Name="ByDisk" Content="Disk" Style="{StaticResource Segment}" Margin="6,0,0,0" Click="Sort_Click"/>
+                        </StackPanel>
+                        <TextBlock Text="BUSIEST PROGRAMS" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center"
+                                   Foreground="{DynamicResource Muted}"/>
+                    </DockPanel>
+                    <TextBlock x:Name="ProcessNote" DockPanel.Dock="Bottom" FontSize="12" TextWrapping="Wrap"
+                               Foreground="{DynamicResource Muted}" Margin="0,6,0,0"/>
+                    <DataGrid x:Name="ProcessGrid" AutoGenerateColumns="False" IsReadOnly="True" SelectionMode="Single"
+                              CanUserSortColumns="False">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="Program" Binding="{Binding Name}" Width="*"/>
+                            <DataGridTextColumn Header="CPU" Binding="{Binding CpuText}" Width="68"/>
+                            <DataGridTextColumn Header="Memory" Binding="{Binding MemoryText}" Width="78"/>
+                            <DataGridTextColumn Header="GPU" Binding="{Binding GpuText}" Width="68"/>
+                            <DataGridTextColumn Header="Disk" Binding="{Binding DiskText}" Width="84"/>
+                        </DataGrid.Columns>
+                    </DataGrid>
+                </DockPanel>
+            </Border>
+        </Grid>
+    </Grid>
+</UserControl>

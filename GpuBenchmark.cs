@@ -110,8 +110,28 @@ public static class GpuBenchmark
         // A graphics processor that was idle (a laptop's second one may even be switched off)
         // takes a few seconds to reach full speed, so that time is not counted. The result is the
         // middle of several short measurements, which a brief interruption cannot shift.
+        // NVIDIA graphics say how much power they draw and whether heat is holding them back,
+        // which explains most differences between one run and the next.
+        IntPtr nvidia = Nvml.Start() ? Nvml.Find(choice.Name) : IntPtr.Zero;
+        var readings = new List<GpuReading>();
         Measure(WarmUpSeconds);
-        var rates = Enumerable.Range(0, Windows).Select(_ => Measure(WindowSeconds)).OrderBy(r => r).ToList();
+        var rates = Enumerable.Range(0, Windows).Select(_ =>
+        {
+            double rate = Measure(WindowSeconds);
+            if (nvidia != IntPtr.Zero)
+            {
+                var reading = new GpuReading();
+                Nvml.Fill(nvidia, reading);
+                readings.Add(reading);
+            }
+            return rate;
+        }).OrderBy(r => r).ToList();
+        if (readings.Count > 0)
+        {
+            if (readings.Any(r => r.Watts != null)) run.Details[Detective.GpuPower] = Math.Round(readings.Where(r => r.Watts != null).Average(r => r.Watts!.Value));
+            if (readings[^1].TempC is double temp) run.Details[Detective.GpuTemp] = temp;
+            if (readings.Any(r => r.ReportsLimits)) run.Details[Detective.GpuHeat] = readings.Any(r => (r.Limits & Nvml.Heat) != 0) ? 1 : 0;
+        }
         double fps = (rates[Windows / 2 - 1] + rates[Windows / 2]) / 2;
         run.Details["GPU slowest measurement (fps)"] = rates[0];
         run.Details["GPU fastest measurement (fps)"] = rates[^1];

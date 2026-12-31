@@ -12,7 +12,7 @@
     <RootNamespace>SystemMania</RootNamespace>
     <Product>System Mania</Product>
     <AssemblyTitle>System Mania</AssemblyTitle>
-    <Version>1.0.0</Version>
+    <Version>2.0.0</Version>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>app.ico</ApplicationIcon>
     <StartupObject>SystemMania.Program</StartupObject>
@@ -25,6 +25,7 @@
     <!-- Rated speeds by drive model; also read from the repository so it can grow between versions. -->
     <EmbeddedResource Include="drive-ratings.json" LogicalName="SystemMania.drive-ratings.json" />
     <EmbeddedResource Include="hardware-ratings.json" LogicalName="SystemMania.hardware-ratings.json" />
+    <EmbeddedResource Include="community-results.json" LogicalName="SystemMania.community-results.json" />
   </ItemGroup>
 
   <ItemGroup>

@@ -225,6 +225,22 @@ public partial class BenchmarkManiaView : UserControl
                 DockPanel.SetDock(verdict, Dock.Top);
                 panel.Children.Add(verdict);
 
+                // A score that fell gets a way straight to the reasons.
+                if (runs.Count > 1 && score.Value(runs[^2]) is double earlier && earlier > 0 && latest / earlier - 1 <= -Noise)
+                {
+                    var why = new TextBlock { Text = "What changed? →", Cursor = System.Windows.Input.Cursors.Hand, Margin = new Thickness(0, 0, 0, 6), HorizontalAlignment = HorizontalAlignment.Left };
+                    why.SetResourceReference(ForegroundProperty, "Accent");
+                    var lastRun = runs[^1];
+                    why.MouseLeftButtonUp += (_, _) =>
+                    {
+                        HistoryAsList.IsChecked = true;
+                        RunsGrid.SelectedItem = lastRun;
+                        RunsGrid.ScrollIntoView(lastRun);
+                    };
+                    DockPanel.SetDock(why, Dock.Top);
+                    panel.Children.Add(why);
+                }
+
                 var chart = new LineChart { ZeroBased = false, ShowDots = true, MinHeight = 60 };
                 var series = new ChartSeries { Name = score.Title, Color = score.Color };
                 series.Values.AddRange(runs.Select(r => score.Value(r)!.Value));
@@ -258,8 +274,11 @@ public partial class BenchmarkManiaView : UserControl
     private void RunsGrid_SelectionChanged(object sender, SelectionChangedEventArgs e) =>
         ShowDetails(RunsGrid.SelectedItem as BenchmarkRun);
 
+    private int _detailToken; // a slow answer must not land in another run's details
+
     private void ShowDetails(BenchmarkRun? run)
     {
+        _detailToken++;
         DetailPanel.Children.Clear();
         DeleteButton.Visibility = run == null ? Visibility.Collapsed : Visibility.Visible;
         if (run == null)
@@ -289,6 +308,39 @@ public partial class BenchmarkManiaView : UserControl
         }
 
         int index = _runs.IndexOf(run);
+        // What differs from the run before. When a score fell this comes first, as it is what matters.
+        void ChangedSection()
+        {
+            if (index <= 0) return;
+            var before = _runs[index - 1];
+            var fell = Scores.Where(sc => sc.Value(run) is double now && sc.Value(before) is double then && then > 0 && now / then - 1 <= -Noise)
+                .Select(sc => (sc.Title, Drop: 1 - sc.Value(run)!.Value / sc.Value(before)!.Value)).ToList();
+            Heading($"What changed since the run before ({before.When:d MMM, HH:mm})");
+            if (fell.Count > 0)
+            {
+                var lower = Line("", string.Join(", ", fell.Select(f => $"{f.Title} is {f.Drop:0%} lower")) + ". The likeliest reasons come first.");
+                lower.SetResourceReference(ForegroundProperty, "Warn");
+            }
+            var waiting = Line("", "Looking through the driver history, Windows updates, installed programs and your changes…");
+            waiting.SetResourceReference(ForegroundProperty, "Muted");
+            int token = ++_detailToken;
+            bool cpuFell = fell.Any(f => f.Title.Contains("CPU") || f.Title.Contains("Memory")), gpuFell = fell.Any(f => f.Title.Contains("GPU"));
+            _ = Task.Run(() => Detective.Benchmark(before, run, cpuFell, gpuFell)).ContinueWith(found =>
+            {
+                if (token != _detailToken || found.IsFaulted) return;
+                int at = DetailPanel.Children.IndexOf(waiting);
+                if (at < 0) return;
+                DetailPanel.Children.RemoveAt(at);
+                var findings = found.Result;
+                // With no score lower, an empty list of changes needs no explaining away.
+                if (fell.Count == 0 && findings.All(f => f.Weight == 0))
+                    findings = new() { new Finding(0, "Nothing changed that System Mania records.") };
+                DetailPanel.Children.Insert(at, Detective.Render(findings));
+            }, TaskScheduler.FromCurrentSynchronizationContext());
+        }
+        bool anyFell = index > 0 && Scores.Any(sc => sc.Value(run) is double now && sc.Value(_runs[index - 1]) is double then && then > 0 && now / then - 1 <= -Noise);
+        if (anyFell) ChangedSection();
+
         foreach (var score in Scores)
         {
             if (score.Value(run) is not double value) continue;
@@ -317,17 +369,7 @@ public partial class BenchmarkManiaView : UserControl
         Line("Windows build", run.OsBuild);
         Line("Power", run.OnBattery ? "On battery – scores are usually lower than on mains power" : "Mains power");
 
-        if (index > 0)
-        {
-            var before = _runs[index - 1];
-            Heading($"Changed since the run before ({before.When:d MMM, HH:mm})");
-            var drivers = DriversChangedBetween(before, run);
-            var others = Differences(before, run).Where(d => !d.Contains("driver update")).ToList();
-            if (drivers.Count == 0 && others.Count == 0) Line("", "No driver updates or other changes were recorded.");
-            foreach (var other in others) Line("", char.ToUpper(other[0]) + other[1..]);
-            foreach (var change in drivers)
-                Line("", $"{change.Device}:  {change.From}  →  {change.To}   ({change.When:d MMM, HH:mm})");
-        }
+        if (!anyFell) ChangedSection();
 
         if (run.Details.Count > 0)
         {

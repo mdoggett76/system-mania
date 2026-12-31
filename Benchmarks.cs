@@ -18,6 +18,10 @@ public class BenchmarkRun
     public string GpuDriver { get; set; } = "";
     public string OsBuild { get; set; } = "";
     public bool OnBattery { get; set; }
+    /// <summary>The busiest other program when the run started, if any was busy.</summary>
+    public string BusyProgram { get; set; } = "";
+    /// <summary>The user's own label for the run, e.g. "before the BIOS update".</summary>
+    public string Note { get; set; } = "";
 
     public double? CpuSingle { get; set; }
     public double? CpuMulti { get; set; }
@@ -29,6 +33,8 @@ public class BenchmarkRun
 
     public DateTime When => WhenUtc.ToLocalTime();
     public string WhenText => When.ToString("yyyy-MM-dd HH:mm");
+    public string Label => WhenText + (Note.Length > 0 ? $"   “{Note}”" : "");
+    public override string ToString() => Label;
     public string CpuSingleText => Text(CpuSingle);
     public string CpuMultiText => Text(CpuMulti);
     public string MemoryText => Text(Memory);
@@ -94,6 +100,7 @@ public static class Benchmarks
         }
         run.CpuSingle = 1000 * Math.Pow(single, 1.0 / kernels.Length);
         run.CpuMulti = 1000 * Math.Pow(multi, 1.0 / kernels.Length);
+        if (MonitorHub.Latest is { CpuTempC: double hot }) run.Details[Detective.CpuTempAfter] = Math.Round(hot);
     }
 
     private static double OnAllThreads(int count, Func<double> work)
@@ -253,6 +260,11 @@ public static class Benchmarks
         run.AppVersion = AppUpdater.VersionLabel;
         run.OsBuild = Environment.OSVersion.Version.Build.ToString();
         run.OnBattery = GetSystemPowerStatus(out var power) && power.ACLineStatus == 0;
+        // What else the PC was doing, so a lower score can be explained later.
+        var conditions = MonitorHub.Conditions(out string busiest);
+        foreach (var (name, value) in conditions) run.Details[name] = value;
+        run.BusyProgram = busiest;
+        MonitorHub.Start(); // the throttling watch covers the run
         try
         {
             using var searcher = new ManagementObjectSearcher("SELECT Name FROM Win32_Processor");

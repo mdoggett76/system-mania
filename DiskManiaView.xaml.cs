@@ -21,6 +21,8 @@ public partial class DiskManiaView : UserControl
     public DiskManiaView()
     {
         InitializeComponent();
+        Tabs.Items.Add(Ui.Tab("Life forecast", new DiskLifeView()));
+        Tabs.Items.Add(Ui.Tab("Where the space went", new SpaceMapView()));
         _timer.Tick += async (_, _) => await SampleAsync();
         // Nothing is read until the tab is first opened, and the monitor only runs while it shows.
         IsVisibleChanged += async (_, _) =>
@@ -463,6 +465,12 @@ public partial class DiskManiaView : UserControl
     }
 
     /// <summary>Each measurement as a row of bars, one per disk, scaled to the fastest.</summary>
+    /// <summary>
+    /// A result this much lower than the test before is worth explaining; less is ordinary
+    /// variation, which is wider for the random 4K figures than for the sequential ones.
+    /// </summary>
+    private const double SlowerBy = 0.12, RandomSlowerBy = 0.20;
+
     private void ShowComparison()
     {
         ComparisonPanel.Children.Clear();
@@ -541,6 +549,30 @@ public partial class DiskManiaView : UserControl
                 ComparisonPanel.Children.Add(row);
             }
             ComparisonPanel.Children.Add(new Border { Height = 14 });
+        }
+
+        // A disk that tested slower than the time before gets a way to the reasons.
+        foreach (var result in latest)
+        {
+            var earlier = all.Where(r => r.DiskKey == result.DiskKey && r.Method == result.Method && r.WhenUtc < result.WhenUtc)
+                .OrderBy(r => r.WhenUtc).LastOrDefault();
+            if (earlier == null) continue;
+            var fell = metrics.Where(metric => metric.Value(earlier) > 0 && metric.Value(result) / metric.Value(earlier) - 1 <= -(metric.Title.StartsWith("Random") ? RandomSlowerBy : SlowerBy))
+                .Select(metric => $"{metric.Title.ToLowerInvariant()} {1 - metric.Value(result) / metric.Value(earlier):0%} lower").ToList();
+            if (fell.Count == 0) continue;
+            var line = new TextBlock { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 8) };
+            var warning = new Run($"{result.Volume}  {result.Model}:  {string.Join(", ", fell)} than on {earlier.WhenUtc.ToLocalTime():d MMM, HH:mm}.   ");
+            warning.SetResourceReference(TextElement.ForegroundProperty, "Warn");
+            line.Inlines.Add(warning);
+            var why = new Hyperlink(new Run("What changed?"));
+            why.SetResourceReference(TextElement.ForegroundProperty, "Accent");
+            why.Click += (_, _) => new FindingsWindow(Window.GetWindow(this),
+                $"{result.Volume}  {result.Model}",
+                $"Tested {result.WhenUtc.ToLocalTime():d MMM yyyy, HH:mm}:  {string.Join(", ", fell)} than the test before ({earlier.WhenUtc.ToLocalTime():d MMM yyyy, HH:mm}). " +
+                "The likeliest reasons come first.",
+                () => Detective.Disk(earlier, result)).ShowDialog();
+            line.Inlines.Add(why);
+            ComparisonPanel.Children.Add(line);
         }
 
         var guide = new TextBlock { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 8) };

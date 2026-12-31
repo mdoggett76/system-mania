@@ -37,7 +37,7 @@ public class App : Application
             args.Handled = true;
         };
 
-        // Light or dark, following Windows. "--theme dark" / "--theme light" overrides it.
+        // The saved theme (following Windows by default). "--theme dark", "--theme aqua" … overrides it for this run.
         int themeIndex = Array.IndexOf(e.Args, "--theme");
         Theme.Initialize(this, themeIndex >= 0 && themeIndex + 1 < e.Args.Length ? e.Args[themeIndex + 1] : null);
 

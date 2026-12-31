@@ -50,6 +50,7 @@ public static class BackgroundJobs
         try
         {
             if (job != BackgroundSettings.Drivers) RunAtFullSpeed();
+            if (job != BackgroundSettings.Drivers) MonitorHub.Start(); // so a slowed-down run is on record
             string outcome = job switch
             {
                 BackgroundSettings.Drivers => CheckDrivers(),

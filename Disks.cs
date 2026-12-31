@@ -96,6 +96,14 @@ public class DiskTestResult
     public double RandWriteMBps { get; set; }
     public double RandReadIops { get; set; }
     public double RandWriteIops { get; set; }
+
+    // The conditions at the time, so a slower result can be explained later (absent in older results).
+    public string Connection { get; set; } = "";
+    public double? FreePercent { get; set; }
+    public int? TemperatureC { get; set; }
+    /// <summary>How busy the disk already was when the test began.</summary>
+    public double? BusyMBps { get; set; }
+    public bool? OnBattery { get; set; }
 }
 
 /// <summary>Information about the PC's disks, how busy they are, and a speed test for comparing them.</summary>
@@ -397,7 +405,15 @@ public static class Disks
             WhenUtc = DateTime.UtcNow, DiskKey = disk.Key, Model = disk.Model, Volume = volume.Letter,
             DiskType = disk.SpeedClass, Method = CurrentMethod,
             TestSizeMB = (int)(size >> 20),
+            Connection = disk.ConnectionText, TemperatureC = disk.TemperatureC,
+            FreePercent = volume.Size > 0 ? Math.Round(100.0 * volume.Free / volume.Size, 1) : null,
+            OnBattery = Benchmarks.OnBattery,
         };
+        try
+        {
+            if (ReadActivity().TryGetValue(disk.Number, out var busy)) result.BusyMBps = Math.Round(busy.ReadMBps + busy.WriteMBps, 1);
+        }
+        catch (Exception) { }
         try
         {
             var clock = Stopwatch.StartNew();
