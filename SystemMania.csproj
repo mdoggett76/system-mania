@@ -10,7 +10,7 @@
     <RootNamespace>SystemMania</RootNamespace>
     <Product>System Mania</Product>
     <AssemblyTitle>System Mania</AssemblyTitle>
-    <Version>2.1.1</Version>
+    <Version>2.2.0</Version>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>app.ico</ApplicationIcon>
     <!-- The main window is only ever opened from code, so it needs no constructor without parameters. -->
