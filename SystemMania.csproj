@@ -18,6 +18,17 @@
     <StartupObject>SystemMania.Program</StartupObject>
   </PropertyGroup>
 
+  <!-- The code shared by the Mania programs is a git submodule inside this folder: it is referenced, not compiled in. -->
+  <PropertyGroup>
+    <DefaultItemExcludes>$(DefaultItemExcludes);common\**</DefaultItemExcludes>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="common\src\Mania.Common\Mania.Common.csproj" />
+  </ItemGroup>
+  <Target Name="CheckCommon" BeforeTargets="CollectPackageReferences;ResolveProjectReferences" Condition="!Exists('common\src\Mania.Common\Mania.Common.csproj')">
+    <Error Text="The common folder is empty. Run: git submodule update --init" />
+  </Target>
+
   <ItemGroup>
     <!-- Mania-series artwork, made with the shared scripts (see artwork\README.md). -->
     <Resource Include="artwork\app-icon-256.png" />

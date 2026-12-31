@@ -7,6 +7,8 @@ Set-Location $PSScriptRoot
 $version = $project.Project.PropertyGroup.Version
 Write-Host "Building System Mania $version"
 
+git submodule update --init
+if ($LASTEXITCODE -ne 0) { throw 'The common code could not be fetched.' }
 dotnet tool restore
 if (Test-Path .\publish) { Remove-Item .\publish -Recurse -Force }
 dotnet publish .\SystemMania.csproj -c Release -r win-x64 --self-contained true -o .\publish
