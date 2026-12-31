@@ -18,6 +18,12 @@ public class ProgramUpdate : INotifyPropertyChanged
     public string Source { get; set; } = "";
     public bool Selected { get => _selected; set { _selected = value; Raise(nameof(Selected)); } }
     public string Status { get => _status; set { _status = value; Raise(nameof(Status)); } }
+    /// <summary>The whole explanation behind a short status, shown under the list and as a tooltip.</summary>
+    public string Detail { get; set; } = "";
+    /// <summary>The quiet attempt failed, so the next one shows the program's own installer.</summary>
+    public bool ShowInstaller { get; set; }
+    /// <summary>The failed installer took the old version away: the next attempt installs afresh.</summary>
+    public bool Removed { get; set; }
     public event PropertyChangedEventHandler? PropertyChanged;
     private void Raise(string name) => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
 }
@@ -86,20 +92,76 @@ public static class AppUpdates
         return found;
     }
 
-    /// <summary>Installs one update. Returns null when it worked, otherwise what winget said.</summary>
-    public static string? Install(ProgramUpdate update)
+    // winget's own exit codes
+    private const int InstallerFailed = unchecked((int)0x8A150006), NotApplicable = unchecked((int)0x8A15002B),
+        NoUpdate = unchecked((int)0x8A15002C), InUse = unchecked((int)0x8A150066), HashMismatch = unchecked((int)0x8A150011),
+        RestartNeeded = unchecked((int)0x8A15006A), Cancelled = unchecked((int)0x8A15006C);
+
+    /// <summary>What a failed update means, in a few words for the list and in full for the line under it.</summary>
+    public record Failure(string Short, string Detail);
+
+    /// <summary>Whether winget finds the program installed. Null when winget could not say.</summary>
+    public static bool? IsInstalled(string id)
     {
-        if (WingetPath is not string winget) return "winget is not installed.";
-        var (code, output) = Shell.Run(winget, 1800000, "upgrade", "--id", update.Id, "--exact", "--silent",
-            "--accept-package-agreements", "--accept-source-agreements", "--disable-interactivity");
-        if (code == 0)
+        if (WingetPath is not string winget) return null;
+        var (code, output) = Shell.Run(winget, 60000, "list", "--id", id, "--exact", "--accept-source-agreements", "--disable-interactivity");
+        if (code == 0) return output.Contains(id, StringComparison.OrdinalIgnoreCase);
+        return code == unchecked((int)0x8A150014) ? false : null; // 0x8A150014: no installed package found
+    }
+
+    /// <summary>
+    /// Installs one update. Returns null when it worked, otherwise what went wrong. The first attempt
+    /// is quiet; after a failure the row is marked so the next attempt shows the program's own installer.
+    /// </summary>
+    public static Failure? Install(ProgramUpdate update)
+    {
+        if (WingetPath is not string winget) return new("winget is not installed", "Windows' package manager (winget) was not found on this PC.");
+        var args = new List<string> { update.Removed ? "install" : "upgrade", "--id", update.Id, "--exact", update.ShowInstaller ? "--interactive" : "--silent",
+            "--accept-package-agreements", "--accept-source-agreements" };
+        if (!update.ShowInstaller) args.Add("--disable-interactivity");
+        var (code, output) = Shell.Run(winget, 1800000, args.ToArray());
+        if (code == 0 || code == RestartNeeded)
         {
             ChangeLog.Add(new ChangeEntry { Area = "Programs", Title = $"Updated {update.Name} from {update.Current} to {update.Available}", Detail = update.Id });
             return null;
         }
-        var lines = output.Split('\n').Select(l => l.Contains('\r') ? l[(l.LastIndexOf('\r') + 1)..] : l).Select(l => l.Trim())
+        return Explain(update, code, output, code == InstallerFailed ? IsInstalled(update.Id) : true);
+    }
+
+    /// <summary>Turns winget's exit code into an explanation, and sets the row up for a second attempt where one can help.</summary>
+    public static Failure Explain(ProgramUpdate update, int code, string output, bool? stillInstalled)
+    {
+        switch (code)
+        {
+            case NotApplicable:
+                return new("Updates itself", $"winget lists a newer {update.Name}, but it cannot be installed over the copy on this PC, which was installed a different way. " +
+                                             "Programs like this update themselves: open it and let it update, or use its own “check for updates”.");
+            case NoUpdate:
+                return new("Already up to date", $"{update.Name} is already on its newest version.");
+            case InUse:
+                update.ShowInstaller = true;
+                return new("The program is open", $"Close {update.Name}, then press “Update the ticked programs” again.");
+            case HashMismatch:
+                return new("Download did not match", "The downloaded installer did not match its published checksum, so it was not run. This usually means the maker replaced the file; try again in a day or two.");
+            case Cancelled:
+                update.ShowInstaller = true;
+                return new("Cancelled", "The installer was cancelled.");
+            case InstallerFailed:
+                update.ShowInstaller = true;
+                if (stillInstalled == false)
+                {
+                    update.Removed = true;
+                    return new("Its installer removed the old version, then failed",
+                        $"{update.Name}'s own installer took the old version off this PC and then stopped before putting the new one on, so the program is NOT installed at the moment. " +
+                        "Leave it ticked and press “Update the ticked programs” again: this time its installer opens on screen for you to go through.");
+                }
+                return new("Its installer failed when run quietly", $"{update.Name}'s own installer reported a failure when run without its window. " +
+                    "Leave it ticked and press “Update the ticked programs” again: this time its installer opens on screen for you to go through.");
+        }
+        var lines = output.Split('\n').Select(l => l.TrimEnd('\r')).Select(l => l.Contains('\r') ? l[(l.LastIndexOf('\r') + 1)..] : l).Select(l => l.Trim())
             .Where(l => l.Length > 3 && !l.All(c => "-\\|/█▒ ".Contains(c)) && !Regex.IsMatch(l, @"^[█▒\s]*[\d.]+ ?(KB|MB|GB|%)")).ToList();
-        return lines.Count > 0 ? lines[^1] : $"winget failed (code {code}).";
+        update.ShowInstaller = true;
+        return new("Failed", (lines.Count > 0 ? lines[^1] + "  " : "") + $"(winget code 0x{code:X8}.)  Pressing “Update the ticked programs” again runs its installer on screen.");
     }
 }
 
@@ -107,8 +169,8 @@ public static class AppUpdates
 public class AppManiaView : ManiaPage
 {
     private readonly ObservableCollection<ProgramUpdate> _rows = new();
-    private readonly DataGrid _grid = Ui.Grid(("Program", "Name", 0), ("Installed", "Current", 200), ("Available", "Available", 200), ("From", "Source", 80), ("", "Status", 240));
-    private readonly TextBlock _status = Ui.Muted("");
+    private readonly DataGrid _grid = Ui.Grid(("Program", "Name", 0), ("Installed", "Current", 140), ("Available", "Available", 140), ("From", "Source", 70), ("", "Status", 290));
+    private readonly TextBlock _status = Ui.Muted(""), _detail = Ui.Text("", 13, false, "Warn");
     private readonly Button _check, _update;
     private bool _busy;
 
@@ -120,7 +182,9 @@ public class AppManiaView : ManiaPage
         _grid.IsReadOnly = false;
         foreach (var column in _grid.Columns) column.IsReadOnly = true;
         _grid.Columns.Insert(0, Ui.TickColumn("Selected"));
+        _grid.Columns[1].MinWidth = 200;
         _grid.ItemsSource = _rows;
+        _grid.SelectionChanged += (_, _) => ShowDetail();
 
         var top = new WrapPanel { Margin = new Thickness(0, 4, 0, 8) };
         top.Children.Add(_check);
@@ -133,11 +197,15 @@ public class AppManiaView : ManiaPage
         var note = Ui.Muted("Updates come through winget, Windows' own package manager, from each program's maker or the Microsoft Store. Updating a program accepts " +
                             "its licence terms, as installing it by hand would. Close a program before updating it; some updates show their own installer or ask for administrator rights.", 12);
         note.Margin = new Thickness(0, 8, 0, 0);
+_detail.Margin = new Thickness(0, 8, 0, 0);
+        _detail.Visibility = Visibility.Collapsed;
         var layout = new DockPanel();
+        DockPanel.SetDock(_detail, Dock.Bottom);
         DockPanel.SetDock(top, Dock.Top);
         DockPanel.SetDock(note, Dock.Bottom);
         layout.Children.Add(top);
         layout.Children.Add(note);
+        layout.Children.Add(_detail);
         layout.Children.Add(_grid);
         Content = layout;
         Ui.OnFirstShow(this, () => _ = CheckAsync());
@@ -153,10 +221,19 @@ public class AppManiaView : ManiaPage
         var found = await Task.Run(() => AppUpdates.Check(out problem));
         _rows.Clear();
         foreach (var update in found) _rows.Add(update);
-        _status.Text = problem ?? (found.Count == 0 ? "Every program winget knows about is up to date." : $"{found.Count} programs have an update.");
+        ShowDetail();
+        _status.Text = problem ?? (found.Count == 0 ? "Every program winget knows about is up to date." : (found.Count == 1 ? "1 program has an update." : $"{found.Count} programs have an update."));
         _check.IsEnabled = true;
         _update.IsEnabled = found.Count > 0;
         _busy = false;
+    }
+
+    /// <summary>The full reason for the selected row, or failing that the first row that has one.</summary>
+    private void ShowDetail()
+    {
+        var row = _grid.SelectedItem is ProgramUpdate { Detail.Length: > 0 } chosen ? chosen : _rows.FirstOrDefault(r => r.Detail.Length > 0);
+        _detail.Text = row == null ? "" : $"{row.Name}:  {row.Detail}";
+        _detail.Visibility = row == null ? Visibility.Collapsed : Visibility.Visible;
     }
 
     private async Task UpdateAsync()
@@ -172,11 +249,19 @@ public class AppManiaView : ManiaPage
         {
             update.Status = "Updating…";
             _status.Text = $"Updating {update.Name} ({done + failed + 1} of {chosen.Count})…";
-            string? problem = await Task.Run(() => AppUpdates.Install(update));
-            if (problem == null) { update.Status = "Updated"; update.Selected = false; done++; }
-            else { update.Status = "Failed: " + problem; failed++; }
+            var problem = await Task.Run(() => AppUpdates.Install(update));
+            if (problem == null) { update.Detail = ""; update.Status = "Updated"; update.Selected = false; done++; }
+            else
+            {
+                update.Detail = problem.Detail;
+                update.Status = problem.Short;
+                // Only rows a second attempt can help stay ticked.
+                update.Selected = update.ShowInstaller;
+                failed++;
+            }
         }
-        _status.Text = $"{done} updated" + (failed > 0 ? $", {failed} failed (the reason is on each row)." : ".");
+        _status.Text = $"{done} updated" + (failed > 0 ? $", {failed} not updated: click a row to see why." : ".");
+        ShowDetail();
         _check.IsEnabled = _update.IsEnabled = true;
         _busy = false;
     }
