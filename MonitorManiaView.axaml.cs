@@ -1,7 +1,11 @@
-using System.Windows;
-using System.Windows.Controls;
-using System.Windows.Documents;
-using System.Windows.Media;
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Controls.Documents;
+using Avalonia.Controls.Primitives;
+using Avalonia.Interactivity;
+using Avalonia.Layout;
+using Avalonia.Media;
+using Avalonia.Threading;
 
 namespace SystemMania;
 
@@ -9,11 +13,11 @@ namespace SystemMania;
 /// Monitor Mania: what the PC is doing right now – processor, graphics, memory, disks and
 /// network – how hot it is, what is using it, and whether anything is being held back.
 /// </summary>
-public partial class MonitorManiaView : UserControl
+public partial class MonitorManiaView : ManiaPage
 {
     private sealed class Tile
     {
-        public TextBlock Value = new() { FontSize = 26, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 2, 0, 0) };
+        public TextBlock Value = new() { FontSize = 26, FontWeight = FontWeight.SemiBold, Margin = new Thickness(0, 2, 0, 0) };
         public TextBlock Sub = new() { FontSize = 12, TextTrimming = TextTrimming.CharacterEllipsis };
         public LineChart Chart = new() { Height = 62, Capacity = MonitorHub.HistoryLength, Fill = true, Margin = new Thickness(-8, 6, 0, 0) };
         public ChartSeries First = new(), Second = new() { Color = LineChart.Orange };
@@ -29,12 +33,12 @@ public partial class MonitorManiaView : UserControl
     public MonitorManiaView()
     {
         InitializeComponent();
-        MonitorHub.Sampled += sample => Dispatcher.BeginInvoke(() => Show(sample));
-        MonitorHub.Watch.Changed += () => Dispatcher.BeginInvoke(ShowEvents);
-        IsVisibleChanged += (_, _) =>
+        MonitorHub.Sampled += sample => Dispatcher.UIThread.Post(() => Show(sample));
+        MonitorHub.Watch.Changed += () => Dispatcher.UIThread.Post(ShowEvents);
+        ShowingChanged += showing =>
         {
-            MonitorHub.Request("monitor", IsVisible);
-            if (!IsVisible) return;
+            MonitorHub.Request("monitor", showing);
+            if (!showing) return;
             ShowEvents();
             if (MonitorHub.Latest is { } latest) Show(latest);
             if (!_windowsNoteDone)
@@ -52,9 +56,9 @@ public partial class MonitorManiaView : UserControl
         tile.Chart.FixedMax = fixedMax;
         tile.Chart.SmallestTop = smallestTop;
         tile.Chart.Series.Add(tile.First);
-        tile.Sub.SetResourceReference(ForegroundProperty, "Muted");
-        var heading = new TextBlock { Text = title.ToUpperInvariant(), FontSize = 12, FontWeight = FontWeights.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis };
-        heading.SetResourceReference(ForegroundProperty, "Muted");
+        tile.Sub.UseResource(ForegroundProperty, "Muted");
+        var heading = new TextBlock { Text = title.ToUpperInvariant(), FontSize = 12, FontWeight = FontWeight.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis };
+        heading.UseResource(ForegroundProperty, "Muted");
         var panel = new StackPanel();
         panel.Children.Add(heading);
         panel.Children.Add(tile.Value);
@@ -62,7 +66,7 @@ public partial class MonitorManiaView : UserControl
         panel.Children.Add(tile.Chart);
         Tiles.Children.Add(new Border
         {
-            Style = (Style)FindResource("Card"), Padding = new Thickness(14, 10, 10, 8), Margin = new Thickness(0, 0, 10, 0), Child = panel,
+            Classes = { "card" }, Padding = new Thickness(14, 10, 10, 8), Margin = new Thickness(0, 0, 10, 0), Child = panel,
         });
         return tile;
     }
@@ -98,7 +102,7 @@ public partial class MonitorManiaView : UserControl
 
     private void Show(MonitorSample s)
     {
-        if (!IsVisible) return;
+        if (!IsShowing) return;
         if (!_built) Build(s);
         _count++;
 
@@ -151,9 +155,9 @@ public partial class MonitorManiaView : UserControl
         {
             var line = new TextBlock { Margin = new Thickness(0, 0, 0, 4) };
             var name = new Run(label + "   ");
-            name.SetResourceReference(TextElement.ForegroundProperty, "Muted");
-            line.Inlines.Add(name);
-            line.Inlines.Add(new Run(value) { FontWeight = FontWeights.SemiBold });
+            name.UseResource(TextElement.ForegroundProperty, "Muted");
+            line.Inlines!.Add(name);
+            line.Inlines!.Add(new Run(value) { FontWeight = FontWeight.SemiBold });
             Facts.Children.Add(line);
         }
         Fact("Processor", (s.CpuTempC is double ct ? $"{ct:0} °C" : "no temperature") + (s.CpuWatts is double cw ? $"   {cw:0} W" : ""));
@@ -170,12 +174,12 @@ public partial class MonitorManiaView : UserControl
         if (s.CpuTempC is double cpuTemp) Push(_cpuTemp, cpuTemp);
         if (main?.TempC is double gpuTemp) Push(_gpuTemp, gpuTemp);
         TempChart.Refresh();
-        if (TempLegend.Inlines.Count == 0)
+        if (TempLegend.Inlines!.Count == 0)
         {
             foreach (var series in new[] { _cpuTemp, _gpuTemp })
             {
-                TempLegend.Inlines.Add(new Run("●  ") { Foreground = new SolidColorBrush(series.Color) });
-                TempLegend.Inlines.Add(new Run(series.Name + "      "));
+                TempLegend.Inlines!.Add(new Run("●  ") { Foreground = new SolidColorBrush(series.Color) });
+                TempLegend.Inlines!.Add(new Run(series.Name + "      "));
             }
         }
         HeatNote.Text =
@@ -188,10 +192,10 @@ public partial class MonitorManiaView : UserControl
         {
             var line = new TextBlock { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 5) };
             var mark = new Run(status.Level == 2 ? "▲  " : status.Level == 1 ? "●  " : "✓  ");
-            mark.SetResourceReference(TextElement.ForegroundProperty, status.Level == 2 ? "Warn" : status.Level == 1 ? "Accent" : "Good");
-            line.Inlines.Add(mark);
-            line.Inlines.Add(new Run((status.Part == "Processor" ? "Processor" : ShortGpu(status.Part)) + ":  ") { FontWeight = FontWeights.SemiBold });
-            line.Inlines.Add(new Run(status.Text));
+            mark.UseResource(TextElement.ForegroundProperty, status.Level == 2 ? "Warn" : status.Level == 1 ? "Accent" : "Good");
+            line.Inlines!.Add(mark);
+            line.Inlines!.Add(new Run((status.Part == "Processor" ? "Processor" : ShortGpu(status.Part)) + ":  ") { FontWeight = FontWeight.SemiBold });
+            line.Inlines!.Add(new Run(status.Text));
             StatusPanel.Children.Add(line);
         }
 
@@ -199,7 +203,7 @@ public partial class MonitorManiaView : UserControl
         if (_count % 2 == 1) ShowProcesses(s);
     }
 
-    private void Sort_Click(object sender, RoutedEventArgs e)
+    private void Sort_Click(object? sender, RoutedEventArgs e)
     {
         if (MonitorHub.Latest is { } latest) ShowProcesses(latest);
     }
@@ -224,7 +228,7 @@ public partial class MonitorManiaView : UserControl
     {
         var events = ThrottleWatch.Load().OrderByDescending(e => e.StartUtc).ToList();
         EventsGrid.ItemsSource = events;
-        EventsGrid.Visibility = events.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        EventsGrid.IsVisible = events.Count > 0;
         EventsNote.Text = events.Count == 0
             ? "No slow-downs recorded yet. System Mania notes each one it sees while open, with its cause and peak temperature."
             : $"Slow-downs System Mania has seen while open ({events.Count}):";

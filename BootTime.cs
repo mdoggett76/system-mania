@@ -1,7 +1,12 @@
 using System.Diagnostics.Eventing.Reader;
-using System.Windows;
-using System.Windows.Controls;
 using System.Xml.Linq;
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
+using Avalonia.Interactivity;
+using Avalonia.Layout;
+using Avalonia.Media;
+using Avalonia.Threading;
 using Microsoft.Win32;
 
 namespace SystemMania;

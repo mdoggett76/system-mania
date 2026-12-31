@@ -56,6 +56,7 @@ Requires the .NET 10 SDK. The code shared with the other Mania programs is a git
 ```powershell
 git submodule update --init      # once after cloning, and after pulling
 dotnet build -c Release          # build
+dotnet test tests/SystemMania.Tests  # open every screen without a display
 .\build-installer.ps1            # build the installer into .\Releases
 ```
 

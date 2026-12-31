@@ -19,6 +19,7 @@ public class UpdateService
     {
         get
         {
+            if (!OperatingSystem.IsWindows()) return false; // the tests open the screens there too
             using var identity = WindowsIdentity.GetCurrent();
             return new WindowsPrincipal(identity).IsInRole(WindowsBuiltInRole.Administrator);
         }

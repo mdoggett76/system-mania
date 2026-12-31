@@ -1,8 +1,8 @@
-<UserControl x:Class="SystemMania.DiskManiaView"
-             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+<local:ManiaPage x:Class="SystemMania.DiskManiaView"
+             xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             Foreground="{DynamicResource Ink}">
-    <TabControl x:Name="Tabs" Background="Transparent" BorderThickness="0" Padding="0,10,0,0">
+             xmlns:local="using:SystemMania">
+    <TabControl x:Name="Tabs" Background="Transparent" Padding="0,10,0,0">
 
         <!-- What the disks are -->
         <TabItem x:Name="DisksTab" Header="Disks" Padding="16,7">
@@ -17,17 +17,16 @@
                     <RowDefinition Height="*"/>
                 </Grid.RowDefinitions>
                 <DockPanel Grid.ColumnSpan="3" Margin="0,0,0,10">
-                    <Button DockPanel.Dock="Right" Content="Refresh" Style="{StaticResource FlatButton}"
+                    <Button DockPanel.Dock="Right" Content="Refresh" Classes="flat"
                             Padding="14,6" Click="Refresh_Click"/>
                     <TextBlock x:Name="DisksNote" Foreground="{DynamicResource Muted}" VerticalAlignment="Center"
                                TextWrapping="Wrap" Text="Reading this PC's disks…"/>
                 </DockPanel>
-                <DataGrid x:Name="DiskGrid" Grid.Row="1" AutoGenerateColumns="False" IsReadOnly="True"
-                          SelectionMode="Single" SelectionChanged="DiskGrid_SelectionChanged">
+                <DataGrid x:Name="DiskGrid" x:DataType="local:DiskInfo" Grid.Row="1" SelectionChanged="DiskGrid_SelectionChanged">
                     <DataGrid.Columns>
-                        <DataGridTextColumn x:Name="VolumeColumn" Header="Volumes" Binding="{Binding VolumesText}"
+                        <DataGridTextColumn Header="Volumes" Binding="{Binding VolumesText}"
                                             SortMemberPath="VolumeOrder" Width="98"/>
-                        <DataGridTextColumn Header="Model" Binding="{Binding Model}" Width="*"/>
+                        <DataGridTextColumn Header="Model" Binding="{Binding Model}" Width="*" MinWidth="150"/>
                         <DataGridTextColumn Header="Type" Binding="{Binding TypeText}" Width="106"/>
                         <DataGridTextColumn Header="Connection" Binding="{Binding ConnectionShort}" Width="168"/>
                         <DataGridTextColumn Header="Size" Binding="{Binding SizeText}" Width="68"/>
@@ -36,7 +35,7 @@
                         <DataGridTextColumn Header="Temp." Binding="{Binding TemperatureText}" Width="65"/>
                     </DataGrid.Columns>
                 </DataGrid>
-                <Border Grid.Row="1" Grid.Column="2" Style="{StaticResource Card}">
+                <Border Grid.Row="1" Grid.Column="2" Classes="card">
                     <ScrollViewer VerticalScrollBarVisibility="Auto">
                         <StackPanel>
                             <TextBlock Text="DISK DETAILS" FontSize="11" FontWeight="SemiBold"
@@ -72,41 +71,41 @@
                 </Grid.RowDefinitions>
                 <StackPanel Orientation="Horizontal">
                     <TextBlock Text="Disk" VerticalAlignment="Center" Foreground="{DynamicResource Muted}" Margin="0,0,8,0"/>
-                    <ComboBox x:Name="TestDisk" Width="420" DisplayMemberPath="Name" SelectionChanged="TestDisk_SelectionChanged"/>
-                    <Button x:Name="TestButton" Content="Run speed test" Style="{StaticResource PrimaryButton}"
+                    <ComboBox x:Name="TestDisk" Width="420" DisplayMemberBinding="{ReflectionBinding Name}" SelectionChanged="TestDisk_SelectionChanged"/>
+                    <Button x:Name="TestButton" Content="Run speed test" Classes="primary"
                             Margin="10,0,0,0" Click="Test_Click"/>
-                    <Button x:Name="TestAllButton" Content="Test all disks" Style="{StaticResource FlatButton}"
+                    <Button x:Name="TestAllButton" Content="Test all disks" Classes="flat"
                             Margin="10,0,0,0" Click="TestAll_Click"/>
-                    <Button x:Name="CancelButton" Content="Cancel" Style="{StaticResource FlatButton}"
-                            Margin="10,0,0,0" Visibility="Collapsed" Click="Cancel_Click"/>
+                    <Button x:Name="CancelButton" Content="Cancel" Classes="flat"
+                            Margin="10,0,0,0" IsVisible="False" Click="Cancel_Click"/>
                 </StackPanel>
                 <StackPanel Grid.Row="1" Margin="0,10,0,10">
                     <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
                         <TextBlock x:Name="RatingText" VerticalAlignment="Center" TextWrapping="Wrap" MaxWidth="820"/>
-                        <Button x:Name="RatingButton" Content="Set rated speed…" Style="{StaticResource FlatButton}"
+                        <Button x:Name="RatingButton" Content="Set rated speed…" Classes="flat"
                                 Padding="12,5" Margin="12,0,0,0" Click="Rating_Click"/>
                     </StackPanel>
                     <TextBlock x:Name="TestStatus" Foreground="{DynamicResource Muted}" TextWrapping="Wrap"
                                Text="The test writes a temporary file to the disk (4 GB on fast drives, 1 GB on others), reads it back and deletes it. It takes about 15 seconds per disk; other activity on the disk affects the result."/>
                     <ProgressBar x:Name="TestProgress" Height="6" Margin="0,8,0,0" Minimum="0" Maximum="1"
-                                 Visibility="Collapsed" Foreground="{DynamicResource Accent}"
-                                 Background="{DynamicResource Track}" BorderThickness="0"/>
+                                 IsVisible="False" Foreground="{DynamicResource Accent}"
+                                 Background="{DynamicResource Track}"/>
                 </StackPanel>
-                <Border Grid.Row="2" Style="{StaticResource Card}">
+                <Border Grid.Row="2" Classes="card">
                     <DockPanel>
                         <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="0,0,0,12">
                             <TextBlock Text="RESULTS" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource Muted}"
                                        VerticalAlignment="Center" Margin="0,0,14,0"/>
-                            <RadioButton x:Name="ResultsAsBars" Content="Latest results" Style="{StaticResource Segment}"
-                                         IsChecked="True" GroupName="DiskResults" Checked="ResultsView_Changed"/>
-                            <RadioButton x:Name="ResultsAsGraph" Content="Graph over time" Style="{StaticResource Segment}"
-                                         Margin="6,0,0,0" GroupName="DiskResults" Checked="ResultsView_Changed"/>
+                            <RadioButton x:Name="ResultsAsBars" Content="Latest results" Classes="segment"
+                                         IsChecked="True" GroupName="DiskResults" IsCheckedChanged="ResultsView_Changed"/>
+                            <RadioButton x:Name="ResultsAsGraph" Content="Graph over time" Classes="segment"
+                                         Margin="6,0,0,0" GroupName="DiskResults" IsCheckedChanged="ResultsView_Changed"/>
                         </StackPanel>
                         <Grid>
                             <ScrollViewer x:Name="ComparisonScroll" VerticalScrollBarVisibility="Auto">
                                 <StackPanel x:Name="ComparisonPanel" Grid.IsSharedSizeScope="True"/>
                             </ScrollViewer>
-                            <DockPanel x:Name="TrendView" Visibility="Collapsed">
+                            <DockPanel x:Name="TrendView" IsVisible="False">
                                 <TextBlock x:Name="TrendLegend" DockPanel.Dock="Top" TextWrapping="Wrap" Margin="0,0,0,8"/>
                                 <TextBlock x:Name="TrendNote" DockPanel.Dock="Bottom" TextWrapping="Wrap" FontSize="12"
                                            Foreground="{DynamicResource Muted}" Margin="0,8,0,0"/>
@@ -118,4 +117,4 @@
             </Grid>
         </TabItem>
     </TabControl>
-</UserControl>
+</local:ManiaPage>

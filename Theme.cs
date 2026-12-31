@@ -1,10 +1,15 @@
+using Avalonia.Media.Immutable;
+using Avalonia.Styling;
 using System.IO;
 using System.Runtime.InteropServices;
-using System.Windows;
-using System.Windows.Controls;
-using System.Windows.Interop;
-using System.Windows.Media;
-using System.Windows.Shapes;
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
+using Avalonia.Controls.Shapes;
+using Avalonia.Interactivity;
+using Avalonia.Layout;
+using Avalonia.Media;
+using Avalonia.Threading;
 using Mania.Common.Suite;
 using Mania.Common.Themes;
 using Microsoft.Win32;
@@ -113,24 +118,17 @@ public static class Theme
     public static void Initialize(Application app, string? forced = null)
     {
         _app = app;
-        app.Resources.MergedDictionaries.Add(new ResourceDictionary
-        {
-            Source = new Uri("/SystemMania;component/Controls.xaml", UriKind.Relative),
-        });
-
         Apply(Resolve(forced) ?? Resolve(AppSettings.Current.Theme) ?? "windows");
         WatchSuite(app);
-        SystemEvents.UserPreferenceChanged += (_, e) =>
-        {
-            if (e.Category != UserPreferenceCategory.General) return;
-            app.Dispatcher.BeginInvoke(() =>
+        if (app.PlatformSettings is { } windows)
+            windows.ColorValuesChanged += (_, _) => Dispatcher.UIThread.Post(() =>
             {
                 // A suite theme that isn't there leaves System Mania following Windows.
                 if (_mania != null || CurrentId is "light" or "dark" || WindowsPrefersDark() == IsDark) return;
                 Apply(CurrentId);
                 Changed?.Invoke();
+                foreach (var window in App.OpenWindows) ApplyTitleBar(window);
             });
-        };
     }
 
     private static DateTime _suiteStamp, _themesStamp;
@@ -151,7 +149,7 @@ public static class Theme
         var shared = SharedFolder.Default;
         _suiteStamp = Stamp(shared.SuiteFile);
         _themesStamp = Stamp(shared.ThemesFile);
-        var timer = new System.Windows.Threading.DispatcherTimer(System.Windows.Threading.DispatcherPriority.Background, app.Dispatcher)
+        var timer = new DispatcherTimer(DispatcherPriority.Background)
         {
             Interval = TimeSpan.FromSeconds(2),
         };
@@ -170,7 +168,7 @@ public static class Theme
             // The theme in use was deleted in Theme Mania: follow Windows until another is chosen.
             Apply(following || next != null ? CurrentId : "windows");
             Changed?.Invoke();
-            foreach (Window window in app.Windows) ApplyTitleBar(window);
+            foreach (var window in App.OpenWindows) ApplyTitleBar(window);
         };
         timer.Start();
     }
@@ -184,7 +182,7 @@ public static class Theme
         AppSettings.Current.Theme = id;
         AppSettings.Save();
         Changed?.Invoke();
-        foreach (Window window in _app.Windows) ApplyTitleBar(window);
+        foreach (var window in App.OpenWindows) ApplyTitleBar(window);
     }
 
     private static string? Resolve(string? wanted)
@@ -251,6 +249,8 @@ public static class Theme
             IsDark = id == "dark" || (id != "light" && WindowsPrefersDark());
             foreach (var (key, light, dark) in Palette) colours[key] = IsDark ? dark : light;
         }
+        // What the controls' own theme still draws, and the title bar's buttons, go light or dark with the look.
+        app.RequestedThemeVariant = IsDark ? ThemeVariant.Dark : ThemeVariant.Light;
         foreach (var (key, value) in colours) app.Resources[key] = Brush(value);
 
         // The logo keeps its own colours in every look, so the plate behind it is always this light one.
@@ -260,34 +260,23 @@ public static class Theme
             ? Gradient(new Point(0, 0), new Point(1, 0), s.AccentHigh, s.Accent, Readable(s.GradientEnd, s.Surface1))
             : Gradient(new Point(0, 0), new Point(1, 0), colours["Accent"], colours["Accent"]);
 
-        // Standard controls that still use system colours (tooltips, text selection, menus)
-        // must not pick up a mismatched Windows palette.
-        app.Resources[SystemColors.WindowBrushKey] = Brush(colours["Surface"]);
-        app.Resources[SystemColors.WindowTextBrushKey] = Brush(colours["Ink"]);
-        app.Resources[SystemColors.ControlBrushKey] = Brush(colours["WindowBg"]);
-        app.Resources[SystemColors.ControlTextBrushKey] = Brush(colours["Ink"]);
-        app.Resources[SystemColors.GrayTextBrushKey] = Brush(Mix(colours["Muted"], colours["Surface"], 0.35));
-        app.Resources[SystemColors.HighlightBrushKey] = Brush(_mania?.Colours.Selection ?? colours["Accent"]);
-        app.Resources[SystemColors.HighlightTextBrushKey] = Brush("#FFFFFF");
-        app.Resources[SystemColors.HotTrackBrushKey] = Brush(colours["Link"]);
+        // Behind words selected in a text box.
+        app.Resources["SelectionBg"] = Brush(_mania?.Colours.Selection ?? colours["Accent"]);
     }
 
-    private static Color Parse(string hex) => (Color)ColorConverter.ConvertFromString(hex);
+    private static Color Parse(string hex) => Color.Parse(hex);
 
-    private static SolidColorBrush Brush(string hex)
-    {
-        var brush = new SolidColorBrush(Parse(hex));
-        brush.Freeze();
-        return brush;
-    }
+    private static IBrush Brush(string hex) => new ImmutableSolidColorBrush(Parse(hex));
 
-    private static LinearGradientBrush Gradient(Point from, Point to, params string[] stops)
+    private static IBrush Gradient(Point from, Point to, params string[] stops)
     {
-        var brush = new LinearGradientBrush { StartPoint = from, EndPoint = to };
+        var brush = new LinearGradientBrush
+        {
+            StartPoint = new RelativePoint(from, RelativeUnit.Relative), EndPoint = new RelativePoint(to, RelativeUnit.Relative),
+        };
         for (int i = 0; i < stops.Length; i++)
             brush.GradientStops.Add(new GradientStop(Parse(stops[i]), stops.Length == 1 ? 0 : (double)i / (stops.Length - 1)));
-        brush.Freeze();
-        return brush;
+        return brush.ToImmutable();
     }
 
     private static string Mix(string a, string b, double t) => ManiaColour.Mix(a, b, t);
@@ -301,7 +290,7 @@ public static class Theme
     /// <summary>Every colour pair that carries words, with its contrast, for the look in use (for checking).</summary>
     public static IEnumerable<(string Pair, double Contrast)> ContrastReport()
     {
-        string Hex(string key) { var c = ((SolidColorBrush)_app!.Resources[key]).Color; return $"#{c.R:X2}{c.G:X2}{c.B:X2}"; }
+        string Hex(string key) { var c = ((ISolidColorBrush)_app!.Resources[key]!).Color; return $"#{c.R:X2}{c.G:X2}{c.B:X2}"; }
         foreach (var (ink, ground) in new[]
                  {
                      ("Ink", "WindowBg"), ("Ink", "Surface"), ("Muted", "Surface"), ("Muted", "WindowBg"), ("OnAccent", "Accent"),
@@ -321,8 +310,7 @@ public static class Theme
     /// <summary>Makes the window's title bar match the current palette.</summary>
     public static void ApplyTitleBar(Window window)
     {
-        var handle = new WindowInteropHelper(window).Handle;
-        if (handle == IntPtr.Zero) return;
+        if (!OperatingSystem.IsWindows() || window.TryGetPlatformHandle()?.Handle is not { } handle || handle == IntPtr.Zero) return;
         int dark = IsDark ? 1 : 0;
         DwmSetWindowAttribute(handle, UseImmersiveDarkMode, ref dark, sizeof(int));
         // Windows 11 can colour the bar itself; 0xFFFFFFFF hands it back to Windows.
@@ -335,59 +323,54 @@ public static class Theme
 }
 
 /// <summary>The theme chooser: a card for each look, worn as soon as it is clicked.</summary>
-public class ThemeWindow : Window
+public class ThemeWindow : ManiaWindow
 {
     private readonly WrapPanel _cards = new();
 
-    public ThemeWindow(Window? owner)
+    public ThemeWindow()
     {
         Title = "Theme";
         Width = 800;
         SizeToContent = SizeToContent.Height;
-        ResizeMode = ResizeMode.NoResize;
+        CanResize = false;
         ShowInTaskbar = false;
-        Owner = owner;
-        WindowStartupLocation = owner != null ? WindowStartupLocation.CenterOwner : WindowStartupLocation.CenterScreen;
-        FontSize = 13;
-        SetResourceReference(BackgroundProperty, "WindowBg");
-        SetResourceReference(ForegroundProperty, "Ink");
-        SourceInitialized += (_, _) => Theme.ApplyTitleBar(this);
 
         var panel = new StackPanel { Margin = new Thickness(24, 20, 24, 20) };
-        panel.Children.Add(new TextBlock { Text = "Choose a theme", FontSize = 17, FontWeight = FontWeights.SemiBold });
+        panel.Children.Add(new TextBlock { Text = "Choose a theme", FontSize = 17, FontWeight = FontWeight.SemiBold });
         var about = new TextBlock
         {
             Text = "Click a theme to wear it straight away. The Theme Mania themes use the same colours as the desktop " +
                    "themes of that name, so System Mania matches Windows and Retro Mania when they wear one.",
             TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 6, 0, 14),
         };
-        about.SetResourceReference(TextBlock.ForegroundProperty, "Muted");
+        about.UseResource(TextBlock.ForegroundProperty, "Muted");
         panel.Children.Add(about);
         panel.Children.Add(Heading("STANDARD"));
         var standard = new WrapPanel();
         panel.Children.Add(standard);
         panel.Children.Add(Heading("THEME MANIA"));
         panel.Children.Add(_cards);
-        Theme.Reload();
-        foreach (var choice in Theme.Choices) (choice.Id.StartsWith("tm-") ? _cards : standard).Children.Add(Card(choice));
+        SystemMania.Theme.Reload();
+        foreach (var choice in SystemMania.Theme.Choices) (choice.Id.StartsWith("tm-") ? _cards : standard).Children.Add(Card(choice));
         var close = new Button
         {
-            Content = "Close", Style = (Style)FindResource("FlatButton"), IsCancel = true, IsDefault = true, MinWidth = 90,
+            Content = "Close", Classes = { "flat" }, IsCancel = true, IsDefault = true, MinWidth = 90,
             HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 12, 0, 0),
         };
+        close.Click += (_, _) => Close();
         panel.Children.Add(close);
         Content = panel;
 
         Action mark = MarkCurrent;
-        Theme.Changed += mark;
-        Closed += (_, _) => Theme.Changed -= mark;
+        SystemMania.Theme.Changed += mark;
+        Closed += (_, _) => SystemMania.Theme.Changed -= mark;
         MarkCurrent();
     }
 
     private static TextBlock Heading(string text)
     {
-        var heading = new TextBlock { Text = text, FontSize = 11.5, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 4, 0, 6) };
-        heading.SetResourceReference(TextBlock.ForegroundProperty, "Muted");
+        var heading = new TextBlock { Text = text, FontSize = 11.5, FontWeight = FontWeight.SemiBold, Margin = new Thickness(0, 4, 0, 6) };
+        heading.UseResource(TextBlock.ForegroundProperty, "Muted");
         return heading;
     }
 
@@ -399,40 +382,33 @@ public class ThemeWindow : Window
             var chip = new Rectangle
             {
                 Width = 25, Height = 25, RadiusX = 5, RadiusY = 5, Margin = new Thickness(0, 0, 4, 0), StrokeThickness = 1,
-                Fill = new SolidColorBrush((Color)ColorConverter.ConvertFromString(colour)),
+                Fill = new SolidColorBrush(Color.Parse(colour)),
             };
-            chip.SetResourceReference(Shape.StrokeProperty, "ControlBorder");
+            chip.UseResource(Shape.StrokeProperty, "ControlBorder");
             swatches.Children.Add(chip);
         }
-        var name = new TextBlock { Text = choice.Name, FontWeight = FontWeights.SemiBold };
+        var name = new TextBlock { Text = choice.Name, FontWeight = FontWeight.SemiBold };
         var about = new TextBlock { Text = choice.Description, FontSize = 11.5, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 2, 0, 0) };
-        about.SetResourceReference(TextBlock.ForegroundProperty, "Muted");
+        about.UseResource(TextBlock.ForegroundProperty, "Muted");
         var body = new StackPanel { Width = 150 };
         body.Children.Add(swatches);
         body.Children.Add(name);
         body.Children.Add(about);
         var border = new Border { CornerRadius = new CornerRadius(8), BorderThickness = new Thickness(2), Padding = new Thickness(10), Child = body };
-        border.SetResourceReference(Border.BackgroundProperty, "Surface");
+        border.UseResource(Border.BackgroundProperty, "Surface");
         var card = new Button
         {
-            Content = border, Tag = choice.Id, Margin = new Thickness(0, 0, 8, 8), Cursor = System.Windows.Input.Cursors.Hand,
-            Template = PlainTemplate(), Focusable = true, MinHeight = 96, VerticalContentAlignment = VerticalAlignment.Stretch,
+            Content = border, Tag = choice.Id, Margin = new Thickness(0, 0, 8, 8), Cursor = new Avalonia.Input.Cursor(Avalonia.Input.StandardCursorType.Hand),
+            Theme = Application.Current!.FindResource("PlainButton") as ControlTheme, MinHeight = 96,
         };
-        System.Windows.Automation.AutomationProperties.SetName(card, choice.Name);
-        card.Click += (_, _) => Theme.Set(choice.Id);
+        Avalonia.Automation.AutomationProperties.SetName(card, choice.Name);
+        card.Click += (_, _) => SystemMania.Theme.Set(choice.Id);
         return card;
-    }
-
-    private static ControlTemplate PlainTemplate()
-    {
-        var template = new ControlTemplate(typeof(Button));
-        template.VisualTree = new FrameworkElementFactory(typeof(ContentPresenter));
-        return template;
     }
 
     private void MarkCurrent()
     {
-        foreach (var card in ((StackPanel)Content).Children.OfType<WrapPanel>().SelectMany(w => w.Children.OfType<Button>()))
-            ((Border)card.Content).SetResourceReference(Border.BorderBrushProperty, (string)card.Tag == Theme.CurrentId ? "Accent" : "Line");
+        foreach (var card in ((StackPanel)Content!).Children.OfType<WrapPanel>().SelectMany(w => w.Children.OfType<Button>()))
+            ((Border)card.Content!).UseResource(Border.BorderBrushProperty, (string)card.Tag! == SystemMania.Theme.CurrentId ? "Accent" : "Line");
     }
 }

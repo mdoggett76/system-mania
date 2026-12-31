@@ -1,10 +1,13 @@
 using System.IO;
 using System.Text.Json;
-using System.Windows;
-using System.Windows.Controls;
-using System.Windows.Input;
-using System.Windows.Media;
-using Forms = System.Windows.Forms;
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
+using Avalonia.Input;
+using Avalonia.Interactivity;
+using Avalonia.Layout;
+using Avalonia.Media;
+using Avalonia.Threading;
 
 namespace SystemMania;
 
@@ -170,29 +173,28 @@ public static class HogWatch
 /// <summary>Shows an alert as a Windows notification from an icon by the clock.</summary>
 public static class Tray
 {
-    private static Forms.NotifyIcon? _icon;
-    private static System.Windows.Threading.DispatcherTimer? _hide;
+    private static NotifyIcon? _icon;
+    private static DispatcherTimer? _hide;
 
     /// <summary>Starts passing alerts on as notifications. Call once, on the UI thread.</summary>
     public static void Start(Window main, Action<ResourceAlert> open)
     {
         ResourceAlert? shown = null;
-        HogWatch.Raised += alert => main.Dispatcher.BeginInvoke(() =>
+        HogWatch.Raised += alert => Dispatcher.UIThread.Post(() =>
         {
             try
             {
                 if (_icon == null)
                 {
-                    _icon = new Forms.NotifyIcon { Icon = System.Drawing.Icon.ExtractAssociatedIcon(Environment.ProcessPath!) ?? System.Drawing.SystemIcons.Information, Text = "System Mania" };
-                    _icon.BalloonTipClicked += (_, _) => { if (shown != null) open(shown); };
-                    _icon.Click += (_, _) => { if (shown != null) open(shown); };
-                    main.Closed += (_, _) => { _icon.Visible = false; _icon.Dispose(); };
-                    _hide = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(60) };
+                    _icon = new NotifyIcon("System Mania");
+                    _icon.BalloonClicked += () => { if (shown != null) open(shown); };
+                    _icon.Clicked += () => { if (shown != null) open(shown); };
+                    main.Closed += (_, _) => _icon.Dispose();
+                    _hide = new DispatcherTimer { Interval = TimeSpan.FromSeconds(60) };
                     _hide.Tick += (_, _) => { _hide.Stop(); _icon.Visible = false; };
                 }
                 shown = alert;
-                _icon.Visible = true;
-                _icon.ShowBalloonTip(10000, "System Mania", alert.Title, Forms.ToolTipIcon.Warning);
+                _icon.Notify("System Mania", alert.Title, warning: true);
                 _hide!.Stop();
                 _hide.Start();
             }
@@ -213,16 +215,24 @@ public class AlertsView : ManiaPage
     public AlertsView()
     {
         var settings = AppSettings.Current;
-        foreach (int percent in new[] { 10, 15, 25, 40, 60, 80 }) _cpu.Items.Add(new ComboBoxItem { Content = percent + "%", Tag = percent, IsSelected = percent == settings.AlertCpuPercent });
-        foreach (int minutes in new[] { 2, 5, 10, 20 }) _minutes.Items.Add(new ComboBoxItem { Content = minutes + " minutes", Tag = minutes, IsSelected = minutes == settings.AlertMinutes });
+        foreach (int percent in new[] { 10, 15, 25, 40, 60, 80 }) 
+        {
+            _cpu.Items.Add(new ComboBoxItem { Content = percent + "%", Tag = percent });
+            if (percent == settings.AlertCpuPercent) _cpu.SelectedIndex = _cpu.Items.Count - 1;
+        }
+        foreach (int minutes in new[] { 2, 5, 10, 20 }) 
+        {
+            _minutes.Items.Add(new ComboBoxItem { Content = minutes + " minutes", Tag = minutes });
+            if (minutes == settings.AlertMinutes) _minutes.SelectedIndex = _minutes.Items.Count - 1;
+        }
         if (_cpu.SelectedIndex < 0) _cpu.SelectedIndex = 2;
         if (_minutes.SelectedIndex < 0) _minutes.SelectedIndex = 1;
         _on.IsChecked = settings.AlertsOn;
         void Changed()
         {
             settings.AlertsOn = _on.IsChecked == true;
-            settings.AlertCpuPercent = (int)((ComboBoxItem)_cpu.SelectedItem).Tag;
-            settings.AlertMinutes = (int)((ComboBoxItem)_minutes.SelectedItem).Tag;
+            settings.AlertCpuPercent = (int)((ComboBoxItem)_cpu.SelectedItem!).Tag!;
+            settings.AlertMinutes = (int)((ComboBoxItem)_minutes.SelectedItem!).Tag!;
             AppSettings.Save();
         }
         _on.Click += (_, _) => Changed();
@@ -271,7 +281,7 @@ public class AlertsView : ManiaPage
         layout.Children.Add(_grid);
         Content = layout;
 
-        Action<ResourceAlert> raised = _ => Dispatcher.BeginInvoke(Reload);
+        Action<ResourceAlert> raised = _ => Dispatcher.UIThread.Post(Reload);
         Loaded += (_, _) => { HogWatch.Raised += raised; Reload(); ShowIgnored(); };
         Unloaded += (_, _) => HogWatch.Raised -= raised;
     }
@@ -286,26 +296,26 @@ public class AlertsView : ManiaPage
 }
 
 /// <summary>A small always-on-top readout of the processor, graphics and memory.</summary>
-public class MiniMonitorWindow : Window
+public class MiniMonitorWindow : ManiaWindow
 {
     private static MiniMonitorWindow? _open;
     private readonly TextBlock _cpu = Value(), _gpu = Value(), _memory = Value(), _cpuNote = Note(), _gpuNote = Note(), _memoryNote = Note();
-    private readonly System.Windows.Shapes.Rectangle _cpuBar = Fill(), _gpuBar = Fill(), _memoryBar = Fill();
+    private readonly Avalonia.Controls.Shapes.Rectangle _cpuBar = Fill(), _gpuBar = Fill(), _memoryBar = Fill();
     private const double BarWidth = 150;
 
-    private static TextBlock Value() => new() { FontSize = 13, FontWeight = FontWeights.SemiBold, Width = 44, TextAlignment = TextAlignment.Right, Margin = new Thickness(0, 0, 8, 0) };
+    private static TextBlock Value() => new() { FontSize = 13, FontWeight = FontWeight.SemiBold, Width = 44, TextAlignment = TextAlignment.Right, Margin = new Thickness(0, 0, 8, 0) };
 
     private static TextBlock Note()
     {
         var note = new TextBlock { FontSize = 11.5, Width = 86, TextAlignment = TextAlignment.Right };
-        note.SetResourceReference(TextBlock.ForegroundProperty, "Muted");
+        note.UseResource(TextBlock.ForegroundProperty, "Muted");
         return note;
     }
 
-    private static System.Windows.Shapes.Rectangle Fill()
+    private static Avalonia.Controls.Shapes.Rectangle Fill()
     {
-        var fill = new System.Windows.Shapes.Rectangle { Height = 6, RadiusX = 3, RadiusY = 3, HorizontalAlignment = HorizontalAlignment.Left, Width = 0 };
-        fill.SetResourceReference(System.Windows.Shapes.Shape.FillProperty, "Accent");
+        var fill = new Avalonia.Controls.Shapes.Rectangle { Height = 6, RadiusX = 3, RadiusY = 3, HorizontalAlignment = HorizontalAlignment.Left, Width = 0 };
+        fill.UseResource(Avalonia.Controls.Shapes.Shape.FillProperty, "Accent");
         return fill;
     }
 
@@ -331,62 +341,80 @@ public class MiniMonitorWindow : Window
     private MiniMonitorWindow()
     {
         Title = "System Mania mini monitor";
-        WindowStyle = WindowStyle.None;
-        AllowsTransparency = true;
+        WindowDecorations = WindowDecorations.None;
+        TransparencyLevelHint = new[] { WindowTransparencyLevel.Transparent };
         Background = Brushes.Transparent;
-        ResizeMode = ResizeMode.NoResize;
+        CanResize = false;
         Topmost = true;
         ShowInTaskbar = false;
         ShowActivated = false;
         SizeToContent = SizeToContent.WidthAndHeight;
-        FontSize = 13;
-        SetResourceReference(ForegroundProperty, "Ink");
 
         var rows = new StackPanel();
         rows.Children.Add(Row("CPU", _cpu, _cpuBar, _cpuNote));
         rows.Children.Add(Row("GPU", _gpu, _gpuBar, _gpuNote));
         rows.Children.Add(Row("RAM", _memory, _memoryBar, _memoryNote));
         var frame = new Border { CornerRadius = new CornerRadius(8), BorderThickness = new Thickness(1), Padding = new Thickness(12, 9, 12, 7), Child = rows, Opacity = 0.96 };
-        frame.SetResourceReference(Border.BackgroundProperty, "Surface");
-        frame.SetResourceReference(Border.BorderBrushProperty, "ControlBorder");
+        frame.UseResource(Border.BackgroundProperty, "Surface");
+        frame.UseResource(Border.BorderBrushProperty, "ControlBorder");
         Content = frame;
-        ToolTip = "Drag to move.  Double-click to open System Mania.  Right-click to close.";
+        ToolTip.SetTip(frame, "Drag to move.  Double-click to open System Mania.  Right-click to close.");
 
         var settings = AppSettings.Current;
-        var area = SystemParameters.WorkArea;
-        Left = settings.MiniLeft is double x && x > area.Left - 100 && x < area.Right - 60 ? x : area.Right - 380;
-        Top = settings.MiniTop is double y && y > area.Top - 20 && y < area.Bottom - 40 ? y : area.Top + 16;
+        Opened += (_, _) => Place(settings);
 
-        MouseLeftButtonDown += (_, e) =>
+        PointerPressed += (_, e) =>
         {
+            var pressed = e.GetCurrentPoint(this).Properties;
+            if (pressed.IsRightButtonPressed) { _closing = true; return; }
+            if (!pressed.IsLeftButtonPressed) return;
             if (e.ClickCount == 2)
             {
-                var main = Application.Current.MainWindow;
-                if (main != null)
+                if (App.Main is { } main)
                 {
                     if (main.WindowState == WindowState.Minimized) main.WindowState = WindowState.Normal;
                     main.Activate();
                 }
                 return;
             }
-            try { DragMove(); } catch (InvalidOperationException) { }
-            settings.MiniLeft = Left;
-            settings.MiniTop = Top;
-            AppSettings.Save();
+            BeginMoveDrag(e);
         };
-        MouseRightButtonUp += (_, _) => Toggle(false);
+        PointerReleased += (_, _) => { if (_closing) Toggle(false); };
+        // Kept in Windows' own units, scaled to this screen, as earlier versions kept it.
+        PositionChanged += (_, e) =>
+        {
+            if (!_placed) return;
+            settings.MiniLeft = e.Point.X / RenderScaling;
+            settings.MiniTop = e.Point.Y / RenderScaling;
+        };
+        Closed += (_, _) => AppSettings.Save();
 
-        Action<MonitorSample> sampled = sample => Dispatcher.BeginInvoke(() => Show(sample));
+        Action<MonitorSample> sampled = sample => Dispatcher.UIThread.Post(() => Show(sample));
         Loaded += (_, _) => { MonitorHub.Sampled += sampled; MonitorHub.Request("mini", true); if (MonitorHub.Latest is { } latest) Show(latest); };
         Closed += (_, _) => { MonitorHub.Sampled -= sampled; MonitorHub.Request("mini", false); _open = null; };
     }
 
-    private static Grid Row(string label, TextBlock value, System.Windows.Shapes.Rectangle bar, TextBlock note)
+    private bool _closing, _placed;
+
+    /// <summary>Puts the readout where it was last left, or at the top right when that is no longer on the screen.</summary>
+    private void Place(AppSettings settings)
     {
-        var name = new TextBlock { Text = label, FontSize = 11.5, FontWeight = FontWeights.SemiBold, Width = 32, VerticalAlignment = VerticalAlignment.Center };
-        name.SetResourceReference(TextBlock.ForegroundProperty, "Muted");
-        var track = new System.Windows.Shapes.Rectangle { Height = 6, RadiusX = 3, RadiusY = 3, Width = BarWidth };
-        track.SetResourceReference(System.Windows.Shapes.Shape.FillProperty, "Track");
+        if ((Screens.Primary ?? Screens.All.FirstOrDefault()) is not { } screen) return;
+        double scale = screen.Scaling;
+        var area = screen.WorkingArea;
+        double left = area.X / scale, top = area.Y / scale, right = area.Right / scale, bottom = area.Bottom / scale;
+        double x = settings.MiniLeft is double savedX && savedX > left - 100 && savedX < right - 60 ? savedX : right - 380;
+        double y = settings.MiniTop is double savedY && savedY > top - 20 && savedY < bottom - 40 ? savedY : top + 16;
+        Position = new PixelPoint((int)(x * scale), (int)(y * scale));
+        _placed = true;
+    }
+
+    private static Grid Row(string label, TextBlock value, Avalonia.Controls.Shapes.Rectangle bar, TextBlock note)
+    {
+        var name = new TextBlock { Text = label, FontSize = 11.5, FontWeight = FontWeight.SemiBold, Width = 32, VerticalAlignment = VerticalAlignment.Center };
+        name.UseResource(TextBlock.ForegroundProperty, "Muted");
+        var track = new Avalonia.Controls.Shapes.Rectangle { Height = 6, RadiusX = 3, RadiusY = 3, Width = BarWidth };
+        track.UseResource(Avalonia.Controls.Shapes.Shape.FillProperty, "Track");
         var bars = new Grid { Width = BarWidth, VerticalAlignment = VerticalAlignment.Center };
         bars.Children.Add(track);
         bars.Children.Add(bar);
@@ -402,11 +430,11 @@ public class MiniMonitorWindow : Window
 
     private void Show(MonitorSample sample)
     {
-        void Set(TextBlock value, System.Windows.Shapes.Rectangle bar, double percent, bool hot)
+        void Set(TextBlock value, Avalonia.Controls.Shapes.Rectangle bar, double percent, bool hot)
         {
             value.Text = $"{percent:0}%";
             bar.Width = BarWidth * Math.Clamp(percent, 0, 100) / 100;
-            bar.SetResourceReference(System.Windows.Shapes.Shape.FillProperty, hot ? "Warn" : "Accent");
+            bar.UseResource(Avalonia.Controls.Shapes.Shape.FillProperty, hot ? "Warn" : "Accent");
         }
         Set(_cpu, _cpuBar, sample.CpuPercent, sample.CpuTempC >= ThrottleWatch.HotCpu);
         _cpuNote.Text = sample.CpuTempC is double c ? $"{c:0} °C" : "";

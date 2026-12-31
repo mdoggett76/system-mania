@@ -1,5 +1,10 @@
-using System.Windows;
-using System.Windows.Controls;
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
+using Avalonia.Interactivity;
+using Avalonia.Layout;
+using Avalonia.Media;
+using Avalonia.Threading;
 
 namespace SystemMania;
 
@@ -80,7 +85,7 @@ public class PowerPlanView : ManiaPage
     {
         Content = Ui.Scroll(_panel);
         Ui.OnFirstShow(this, () => _ = LoadAsync());
-        IsVisibleChanged += (_, _) => { if (IsVisible && _loaded) _ = LoadAsync(); };
+        ShowingChanged += showing => { if (showing && _loaded) _ = LoadAsync(); };
     }
 
     private bool _loaded;

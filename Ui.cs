@@ -1,13 +1,27 @@
+using Avalonia.Markup.Xaml.MarkupExtensions;
+using Avalonia.Controls.Templates;
 using System.Diagnostics;
 using System.IO;
-using System.Windows;
-using System.Windows.Controls;
-using System.Windows.Data;
-using System.Windows.Documents;
-using System.Windows.Media;
-using System.Windows.Shapes;
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Controls.Documents;
+using Avalonia.Controls.Primitives;
+using Avalonia.Controls.Shapes;
+using Avalonia.Data;
+using Avalonia.Interactivity;
+using Avalonia.Layout;
+using Avalonia.Media;
+using Avalonia.Threading;
 
 namespace SystemMania;
+
+/// <summary>Colours that follow the theme.</summary>
+public static class ThemedExtensions
+{
+    /// <summary>Ties a property to one of the theme's colours, so it changes with the theme.</summary>
+    public static void UseResource(this StyledElement element, AvaloniaProperty property, string key) =>
+        element[!property] = new DynamicResourceExtension(key);
+}
 
 /// <summary>Small building blocks shared by the screens that are laid out in code.</summary>
 public static class Ui
@@ -15,8 +29,8 @@ public static class Ui
     public static TextBlock Text(string text, double size = 13, bool bold = false, string? colour = null, bool wrap = true)
     {
         var block = new TextBlock { Text = text, FontSize = size, TextWrapping = wrap ? TextWrapping.Wrap : TextWrapping.NoWrap };
-        if (bold) block.FontWeight = FontWeights.SemiBold;
-        if (colour != null) block.SetResourceReference(TextBlock.ForegroundProperty, colour);
+        if (bold) block.FontWeight = FontWeight.SemiBold;
+        if (colour != null) block.UseResource(TextBlock.ForegroundProperty, colour);
         return block;
     }
 
@@ -30,17 +44,17 @@ public static class Ui
         return block;
     }
 
-    public static Border Card(UIElement child, Thickness? margin = null)
+    public static Border Card(Control child, Thickness? margin = null)
     {
         var card = new Border { Child = child, Margin = margin ?? new Thickness(0, 0, 0, 10) };
-        card.SetResourceReference(FrameworkElement.StyleProperty, "Card");
+        card.Classes.Add("card");
         return card;
     }
 
     public static Button Button(string text, Action click, bool primary = false, string? tip = null)
     {
-        var button = new Button { Content = text, Padding = new Thickness(14, 6, 14, 6), Margin = new Thickness(0, 0, 8, 0), ToolTip = tip };
-        button.SetResourceReference(FrameworkElement.StyleProperty, primary ? "PrimaryButton" : "FlatButton");
+        var button = new Button { Content = text, Padding = new Thickness(14, 6, 14, 6), Margin = new Thickness(0, 0, 8, 0), [ToolTip.TipProperty] = tip };
+        button.Classes.Add(primary ? "primary" : "flat");
         button.Click += (_, _) => click();
         return button;
     }
@@ -50,11 +64,11 @@ public static class Ui
     {
         var block = new TextBlock { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 5) };
         var name = new Run(label + ":  ");
-        name.SetResourceReference(TextElement.ForegroundProperty, "Muted");
-        block.Inlines.Add(name);
-        var shown = new Run(value) { FontWeight = FontWeights.SemiBold };
-        if (valueColour != null) shown.SetResourceReference(TextElement.ForegroundProperty, valueColour);
-        block.Inlines.Add(shown);
+        name.UseResource(TextElement.ForegroundProperty, "Muted");
+        block.Inlines!.Add(name);
+        var shown = new Run(value) { FontWeight = FontWeight.SemiBold };
+        if (valueColour != null) shown.UseResource(TextElement.ForegroundProperty, valueColour);
+        block.Inlines!.Add(shown);
         return block;
     }
 
@@ -62,15 +76,15 @@ public static class Ui
     public static TextBlock Status(int level, string title, string detail = "")
     {
         var block = new TextBlock { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 7) };
-        var mark = new Run(level switch { 0 => "✓  ", 1 => "•  ", 2 => "▲  ", _ => "✕  " }) { FontWeight = FontWeights.SemiBold };
-        mark.SetResourceReference(TextElement.ForegroundProperty, level switch { 0 => "Good", 1 => "Muted", 2 => "Warn", _ => "Bad" });
-        block.Inlines.Add(mark);
-        block.Inlines.Add(new Run(title) { FontWeight = FontWeights.SemiBold });
+        var mark = new Run(level switch { 0 => "✓  ", 1 => "•  ", 2 => "▲  ", _ => "✕  " }) { FontWeight = FontWeight.SemiBold };
+        mark.UseResource(TextElement.ForegroundProperty, level switch { 0 => "Good", 1 => "Muted", 2 => "Warn", _ => "Bad" });
+        block.Inlines!.Add(mark);
+        block.Inlines!.Add(new Run(title) { FontWeight = FontWeight.SemiBold });
         if (detail.Length > 0)
         {
             var more = new Run("\n" + detail);
-            more.SetResourceReference(TextElement.ForegroundProperty, "Muted");
-            block.Inlines.Add(more);
+            more.UseResource(TextElement.ForegroundProperty, "Muted");
+            block.Inlines!.Add(more);
         }
         return block;
     }
@@ -80,29 +94,29 @@ public static class Ui
     {
         var grid = new Grid { Width = width, Height = height, HorizontalAlignment = HorizontalAlignment.Left };
         var track = new Rectangle { RadiusX = 3, RadiusY = 3 };
-        track.SetResourceReference(Shape.FillProperty, "Track");
+        track.UseResource(Shape.FillProperty, "Track");
         var fill = new Rectangle { RadiusX = 3, RadiusY = 3, HorizontalAlignment = HorizontalAlignment.Left, Width = Math.Clamp(fraction, 0, 1) * width };
-        fill.SetResourceReference(Shape.FillProperty, colour);
+        fill.UseResource(Shape.FillProperty, colour);
         grid.Children.Add(track);
         grid.Children.Add(fill);
         return grid;
     }
 
-    public static ScrollViewer Scroll(UIElement child) =>
+    public static ScrollViewer Scroll(Control child) =>
         new() { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, Content = child };
 
     /// <summary>A row of inner tabs with the app's usual look.</summary>
     public static TabControl Tabs(params TabItem[] tabs)
     {
-        var control = new TabControl { Background = Brushes.Transparent, BorderThickness = new Thickness(0), Padding = new Thickness(0, 10, 0, 0) };
+        var control = new TabControl { Padding = new Thickness(0, 10, 0, 0) };
         foreach (var tab in tabs) control.Items.Add(tab);
         return control;
     }
 
-    public static TabItem Tab(string header, UIElement content)
+    public static TabItem Tab(string header, Control content)
     {
         var tab = new TabItem { Header = header, Padding = new Thickness(16, 7, 16, 7), Content = content };
-        System.Windows.Automation.AutomationProperties.SetName(tab, header);
+        Avalonia.Automation.AutomationProperties.SetName(tab, header);
         return tab;
     }
 
@@ -119,22 +133,29 @@ public static class Ui
         return grid;
     }
 
-    /// <summary>A tick-box column bound to a bool property.</summary>
-    public static DataGridCheckBoxColumn TickColumn(string path) => new()
+    /// <summary>A column of tick boxes, each ticked with one click, bound to a bool property.</summary>
+    public static DataGridTemplateColumn TickColumn(string path) => new()
     {
-        Header = "", Width = 38, IsReadOnly = false,
-        Binding = new Binding(path) { Mode = BindingMode.TwoWay, UpdateSourceTrigger = UpdateSourceTrigger.PropertyChanged },
+        Header = "", Width = new DataGridLength(40), CanUserResize = false,
+        CellTemplate = new FuncDataTemplate<object>((_, _) => new CheckBox
+        {
+            HorizontalAlignment = HorizontalAlignment.Center,
+            [!ToggleButton.IsCheckedProperty] = new Binding(path) { Mode = BindingMode.TwoWay },
+        }),
     };
 
+    /// <summary>The window a control is in, to put a dialog over.</summary>
+    public static Window? WindowOf(Control control) => TopLevel.GetTopLevel(control) as Window;
+
     /// <summary>Runs the action the first time the element is shown on screen.</summary>
-    public static void OnFirstShow(FrameworkElement element, Action action)
+    public static void OnFirstShow(ManiaPage element, Action action)
     {
         bool done = false;
-        element.IsVisibleChanged += (_, _) =>
+        element.ShowingChanged += showing =>
         {
-            if (done || !element.IsVisible) return;
+            if (done || !showing) return;
             done = true;
-            element.Dispatcher.BeginInvoke(action, System.Windows.Threading.DispatcherPriority.Background);
+            Dispatcher.UIThread.Post(action, DispatcherPriority.Background);
         };
     }
 
@@ -199,8 +220,70 @@ public static class Shell
     }
 }
 
-/// <summary>A screen laid out in code. Its text takes the theme's ink, not the colour of the tab it sits in.</summary>
-public class ManiaPage : System.Windows.Controls.UserControl
+/// <summary>
+/// One of the app's screens. Its text takes the theme's ink, not the colour of the tab it sits in, and it knows when
+/// it is on show: a tab that is not chosen takes its screen out of the window.
+/// </summary>
+public class ManiaPage : UserControl
 {
-    public ManiaPage() => SetResourceReference(ForegroundProperty, "Ink");
+    private bool _told;
+
+    public ManiaPage() => this.UseResource(ForegroundProperty, "Ink");
+
+    protected override Type StyleKeyOverride => typeof(UserControl);
+
+    public bool IsShowing { get; private set; }
+
+    /// <summary>Raised with true when the screen comes into view and false when it goes, once the window has settled.</summary>
+    public event Action<bool>? ShowingChanged;
+
+    protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
+    {
+        base.OnAttachedToVisualTree(e);
+        IsShowing = true;
+        Dispatcher.UIThread.Post(Tell);
+    }
+
+    protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
+    {
+        base.OnDetachedFromVisualTree(e);
+        IsShowing = false;
+        Dispatcher.UIThread.Post(Tell);
+    }
+
+    private void Tell()
+    {
+        if (_told == IsShowing) return;
+        _told = IsShowing;
+        ShowingChanged?.Invoke(IsShowing);
+    }
+}
+
+/// <summary>A window whose title bar follows the theme.</summary>
+public class ManiaWindow : Window
+{
+    public ManiaWindow()
+    {
+        Opened += (_, _) => SystemMania.Theme.ApplyTitleBar(this);
+        this.UseResource(BackgroundProperty, "WindowBg");
+        this.UseResource(ForegroundProperty, "Ink");
+    }
+
+    protected override Type StyleKeyOverride => typeof(Window);
+
+    /// <summary>Shows the window as a dialog over another, or by itself without one, and waits until it is closed.</summary>
+    public async Task<bool> ShowOver(Window? owner)
+    {
+        if (owner is { IsVisible: true })
+        {
+            WindowStartupLocation = WindowStartupLocation.CenterOwner;
+            return await ShowDialog<bool?>(owner) == true;
+        }
+        WindowStartupLocation = WindowStartupLocation.CenterScreen;
+        var closed = new TaskCompletionSource();
+        Closed += (_, _) => closed.TrySetResult();
+        Show();
+        await closed.Task;
+        return false;
+    }
 }

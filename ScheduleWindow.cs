@@ -1,5 +1,10 @@
-using System.Windows;
-using System.Windows.Controls;
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
+using Avalonia.Interactivity;
+using Avalonia.Layout;
+using Avalonia.Media;
+using Avalonia.Threading;
 
 namespace SystemMania;
 
@@ -7,7 +12,7 @@ namespace SystemMania;
 /// Where the user chooses how often the background service checks for drivers, tests the disks
 /// and runs benchmarks. Shown the first time System Mania runs, and from the header afterwards.
 /// </summary>
-public class ScheduleWindow : Window
+public class ScheduleWindow : ManiaWindow
 {
     private sealed class Row
     {
@@ -28,19 +33,13 @@ public class ScheduleWindow : Window
     private readonly TextBlock _status = new() { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 14, 0, 0) };
     private readonly Button _save, _cancel;
 
-    public ScheduleWindow(Window? owner, bool firstRun)
+    public ScheduleWindow(bool firstRun)
     {
         Title = "Background checks";
         Width = 640;
         SizeToContent = SizeToContent.Height;
-        ResizeMode = ResizeMode.NoResize;
+        CanResize = false;
         ShowInTaskbar = false;
-        Owner = owner;
-        WindowStartupLocation = owner != null ? WindowStartupLocation.CenterOwner : WindowStartupLocation.CenterScreen;
-        FontSize = 13;
-        SetResourceReference(BackgroundProperty, "WindowBg");
-        SetResourceReference(ForegroundProperty, "Ink");
-        SourceInitialized += (_, _) => Theme.ApplyTitleBar(this);
 
         var settings = BackgroundSettings.Load();
         if (firstRun)
@@ -55,11 +54,11 @@ public class ScheduleWindow : Window
         var panel = new StackPanel { Margin = new Thickness(24) };
         panel.Children.Add(new TextBlock
         {
-            Text = "Let System Mania work in the background", FontSize = 18, FontWeight = FontWeights.SemiBold,
+            Text = "Let System Mania work in the background", FontSize = 18, FontWeight = FontWeight.SemiBold,
             Margin = new Thickness(0, 0, 0, 8),
         });
         var intro = new TextBlock { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 10) };
-        intro.SetResourceReference(ForegroundProperty, "Muted");
+        intro.UseResource(ForegroundProperty, "Muted");
         intro.Text = "A small Windows service can check for new drivers and run the disk speed tests and benchmarks " +
                      "by itself, so the graphs build up over time without you having to remember. Choose how often " +
                      "each should happen. You can change this at any time from “Background checks” at the top of the window.";
@@ -73,7 +72,7 @@ public class ScheduleWindow : Window
             _benchmark, settings.Benchmarks, firstRun ? "" : state.Describe(BackgroundSettings.Benchmark)));
 
         var notes = new TextBlock { TextWrapping = TextWrapping.Wrap, FontSize = 12, Margin = new Thickness(0, 6, 0, 0) };
-        notes.SetResourceReference(ForegroundProperty, "Muted");
+        notes.UseResource(ForegroundProperty, "Muted");
         notes.Text = "The PC must be on with you signed in. A run that was missed happens soon after the PC is next on. " +
                      "Disk tests and benchmarks wait until the PC is on mains power, and results are fairest at a time " +
                      "when you are not using it for anything heavy. The service is installed in " +
@@ -81,10 +80,10 @@ public class ScheduleWindow : Window
         panel.Children.Add(notes);
         panel.Children.Add(_status);
 
-        _save = new Button { Content = "Save", Style = (Style)FindResource("PrimaryButton"), IsDefault = true, MinWidth = 90 };
+        _save = new Button { Content = "Save", Classes = { "primary" }, IsDefault = true, MinWidth = 90 };
         _cancel = new Button
         {
-            Content = firstRun ? "Not now" : "Cancel", Style = (Style)FindResource("FlatButton"),
+            Content = firstRun ? "Not now" : "Cancel", Classes = { "flat" },
             Margin = new Thickness(10, 0, 0, 0), IsCancel = true,
         };
         _save.Click += async (_, _) => await SaveAsync();
@@ -93,6 +92,7 @@ public class ScheduleWindow : Window
         {
             if (firstRun && UpdateService.IsElevated)
                 try { new BackgroundSettings { AppPath = Environment.ProcessPath ?? "" }.Save(); } catch (Exception) { }
+            Close();
         };
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 18, 0, 0) };
         buttons.Children.Add(_save);
@@ -104,7 +104,7 @@ public class ScheduleWindow : Window
         {
             _status.Text = "System Mania is running without administrator rights, which are needed to install or change the " +
                            "background service. Restart System Mania and allow it when Windows asks.";
-            _status.SetResourceReference(ForegroundProperty, "Warn");
+            _status.UseResource(ForegroundProperty, "Warn");
             _save.IsEnabled = false;
         }
         else if (!firstRun && settings.AnyEnabled)
@@ -112,11 +112,11 @@ public class ScheduleWindow : Window
             _status.Text = ServiceInstaller.Running ? "The background service is running."
                 : ServiceInstaller.Installed ? "The background service is installed but not running; saving starts it."
                 : "The background service is not installed; saving installs it.";
-            _status.SetResourceReference(ForegroundProperty, "Muted");
+            _status.UseResource(ForegroundProperty, "Muted");
         }
     }
 
-    private UIElement Section(string title, string about, Row row, JobSchedule schedule, string last)
+    private Control Section(string title, string about, Row row, JobSchedule schedule, string last)
     {
         row.Frequency.ItemsSource = new[] { JobSchedule.Never, JobSchedule.Daily, JobSchedule.Weekly };
         row.Day.ItemsSource = Days.Select(d => d.ToString()).ToList();
@@ -130,9 +130,8 @@ public class ScheduleWindow : Window
         void Show()
         {
             string frequency = row.Frequency.SelectedItem as string ?? JobSchedule.Never;
-            row.Day.Visibility = frequency == JobSchedule.Weekly ? Visibility.Visible : Visibility.Collapsed;
-            row.At.Visibility = row.Hour.Visibility = row.Minute.Visibility =
-                frequency == JobSchedule.Never ? Visibility.Collapsed : Visibility.Visible;
+            row.Day.IsVisible = frequency == JobSchedule.Weekly;
+            row.At.IsVisible = row.Hour.IsVisible = row.Minute.IsVisible = frequency != JobSchedule.Never;
         }
         row.Frequency.SelectionChanged += (_, _) => Show();
         Show();
@@ -142,13 +141,13 @@ public class ScheduleWindow : Window
         choices.Children.Add(row.Day);
         choices.Children.Add(row.At);
         choices.Children.Add(row.Hour);
-        choices.Children.Add(new TextBlock { Text = ":", VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(4, 0, 0, 0), Visibility = Visibility.Collapsed });
+        choices.Children.Add(new TextBlock { Text = ":", VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(4, 0, 0, 0), IsVisible = false });
         choices.Children.Add(row.Minute);
 
         var text = new StackPanel { Margin = new Thickness(0, 0, 0, 14) };
-        text.Children.Add(new TextBlock { Text = title, FontWeight = FontWeights.SemiBold, FontSize = 14 });
+        text.Children.Add(new TextBlock { Text = title, FontWeight = FontWeight.SemiBold, FontSize = 14 });
         var note = new TextBlock { Text = about + (last.Length > 0 ? "   " + last + "." : ""), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 2, 0, 0) };
-        note.SetResourceReference(ForegroundProperty, "Muted");
+        note.UseResource(ForegroundProperty, "Muted");
         text.Children.Add(note);
         text.Children.Add(choices);
         return text;
@@ -170,7 +169,7 @@ public class ScheduleWindow : Window
             AppPath = Environment.ProcessPath ?? "",
         };
         _save.IsEnabled = _cancel.IsEnabled = false;
-        _status.SetResourceReference(ForegroundProperty, "Muted");
+        _status.UseResource(ForegroundProperty, "Muted");
         _status.Text = settings.AnyEnabled
             ? (ServiceInstaller.UpToDate ? "Saving…" : "Installing the background service… this copies the program and takes a few seconds.")
             : "Removing the background service…";
@@ -191,11 +190,11 @@ public class ScheduleWindow : Window
 
         if (problem == null)
         {
-            DialogResult = true;
+            Close(true);
             return;
         }
         _status.Text = "That did not work: " + problem;
-        _status.SetResourceReference(ForegroundProperty, "Warn");
+        _status.UseResource(ForegroundProperty, "Warn");
         _save.IsEnabled = _cancel.IsEnabled = true;
     }
 }

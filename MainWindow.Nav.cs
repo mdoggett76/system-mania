@@ -1,9 +1,16 @@
-using System.Windows;
-using System.Windows.Automation;
-using System.Windows.Controls;
-using System.Windows.Media;
-using System.Windows.Media.Animation;
-using System.Windows.Threading;
+using Avalonia;
+using Avalonia.Input;
+using Avalonia.Media.Transformation;
+using Avalonia.Styling;
+using Avalonia.Animation;
+using Avalonia.Animation.Easings;
+using Avalonia.Automation;
+using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
+using Avalonia.Interactivity;
+using Avalonia.Layout;
+using Avalonia.Media;
+using Avalonia.Threading;
 
 namespace SystemMania;
 
@@ -31,17 +38,17 @@ public partial class MainWindow
 
     private void SetUpNav()
     {
-        foreach (TabItem section in Sections.Items)
+        foreach (var section in Sections.Items.OfType<TabItem>())
         {
-            string name = (string)section.Header;
+            string name = (string)section.Header!;
             var row = new StackPanel { Orientation = Orientation.Horizontal };
             row.Children.Add(new TextBlock
             {
                 Text = NavGlyphs.GetValueOrDefault(name, "\uE7C3"), FontFamily = new FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets"),
-                FontSize = 16, FontWeight = FontWeights.Normal, Width = 30, VerticalAlignment = VerticalAlignment.Center,
+                FontSize = 16, FontWeight = FontWeight.Normal, Width = 30, VerticalAlignment = VerticalAlignment.Center,
             });
             row.Children.Add(new TextBlock { Text = name, VerticalAlignment = VerticalAlignment.Center });
-            var item = new ListBoxItem { Content = row, Tag = section };
+            var item = new ListBoxItem { Content = row, Tag = section, Theme = this.FindResource("NavItem") as ControlTheme };
             AutomationProperties.SetName(item, name);
             NavList.Items.Add(item);
         }
@@ -50,24 +57,24 @@ public partial class MainWindow
         ShowSectionInNav();
 
         _hideNav.Tick += (_, _) => HideNavIfLeft();
-        NavStrip.MouseEnter += (_, _) => OpenNav();
-        NavStrip.MouseLeave += (_, _) => _hideNav.Start();
+        NavStrip.PointerEntered += (_, _) => OpenNav();
+        NavStrip.PointerExited += (_, _) => _hideNav.Start();
         NavStrip.Click += (_, _) =>
         {
             if (_navOut) { CloseNav(); return; }
             // Opened from the keyboard (or by a screen reader): it stays until a tool is chosen, Escape is pressed or focus moves on.
-            _navByKeyboard = !NavStrip.IsMouseOver;
+            _navByKeyboard = !NavStrip.IsPointerOver;
             OpenNav();
             if (_navByKeyboard) (NavList.SelectedItem as ListBoxItem)?.Focus();
         };
-        NavHost.IsKeyboardFocusWithinChanged += (_, e) => { if (_navByKeyboard && !(bool)e.NewValue) CloseNav(); };
-        NavHost.PreviewKeyDown += (_, e) =>
+        NavHost.PropertyChanged += (_, e) => { if (e.Property == IsKeyboardFocusWithinProperty && _navByKeyboard && !NavHost.IsKeyboardFocusWithin) CloseNav(); };
+        NavHost.AddHandler(KeyDownEvent, (_, e) =>
         {
             if (AppSettings.Current.NavPinned || !_navOut) return;
-            if (e.Key is System.Windows.Input.Key.Escape or System.Windows.Input.Key.Enter) { CloseNav(); NavStrip.Focus(); e.Handled = true; }
-        };
-        NavPanel.MouseEnter += (_, _) => _hideNav.Stop();
-        NavPanel.MouseLeave += (_, _) => { if (!AppSettings.Current.NavPinned) _hideNav.Start(); };
+            if (e.Key is Key.Escape or Key.Enter) { CloseNav(); NavStrip.Focus(); e.Handled = true; }
+        }, RoutingStrategies.Tunnel);
+        NavPanel.PointerEntered += (_, _) => _hideNav.Stop();
+        NavPanel.PointerExited += (_, _) => { if (!AppSettings.Current.NavPinned) _hideNav.Start(); };
         Deactivated += (_, _) => { if (!AppSettings.Current.NavPinned && _navOut) CloseNav(); };
         ShowPin(false);
     }
@@ -76,18 +83,17 @@ public partial class MainWindow
     private void ShowSectionInNav()
     {
         if (Sections.SelectedItem is not TabItem section) return;
-        SectionTitle.Text = (string)section.Header;
-        foreach (ListBoxItem item in NavList.Items)
-            if (ReferenceEquals(item.Tag, section) && !item.IsSelected) item.IsSelected = true;
+        SectionTitle.Text = (string)section.Header!;
+        NavList.SelectedItem = NavList.Items.OfType<ListBoxItem>().FirstOrDefault(item => ReferenceEquals(item.Tag, section));
     }
 
-    private void NavList_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    private void NavList_SelectionChanged(object? sender, SelectionChangedEventArgs e)
     {
         if (NavList.SelectedItem is ListBoxItem { Tag: TabItem section } && !ReferenceEquals(Sections.SelectedItem, section))
             Sections.SelectedItem = section;
     }
 
-    private void Pin_Click(object sender, RoutedEventArgs e)
+    private void Pin_Click(object? sender, RoutedEventArgs e)
     {
         AppSettings.Current.NavPinned = !AppSettings.Current.NavPinned;
         AppSettings.Save();
@@ -99,33 +105,32 @@ public partial class MainWindow
     {
         bool pinned = AppSettings.Current.NavPinned;
         _hideNav.Stop();
-        NavColumn.Width = new GridLength(pinned ? NavWidth : NavStripWidth);
-        NavStrip.Visibility = pinned ? Visibility.Collapsed : Visibility.Visible;
-        NavShadow.Visibility = pinned ? Visibility.Collapsed : Visibility.Visible;
-        PinMark.SetResourceReference(System.Windows.Shapes.Shape.StrokeProperty, pinned ? "Accent" : "Muted");
-        PinMark.LayoutTransform = pinned ? Transform.Identity : new RotateTransform(45);
-        PinButton.ToolTip = pinned
+        Panes.ColumnDefinitions[0].Width = new GridLength(pinned ? NavWidth : NavStripWidth);
+        NavStrip.IsVisible = !pinned;
+        NavShadow.IsVisible = !pinned;
+        PinMark.UseResource(Avalonia.Controls.Shapes.Shape.StrokeProperty, pinned ? "Accent" : "Muted");
+        PinMark.RenderTransform = pinned ? null : new RotateTransform(45);
+        ToolTip.SetTip(PinButton, pinned
             ? "Pinned: the list of tools stays in view. Click to let it slide away."
-            : "Not pinned: the list slides away when the pointer leaves it. Click to keep it in view.";
-        NavSlide.BeginAnimation(TranslateTransform.XProperty, null);
+            : "Not pinned: the list slides away when the pointer leaves it. Click to keep it in view.");
         if (pinned)
         {
             _navOut = false;
-            NavHost.Visibility = Visibility.Visible;
-            NavSlide.X = 0;
+            NavHost.IsVisible = true;
+            PlaceNav(0);
         }
         else if (justPressed)
         {
             // Unpinned with the pointer still on it: it stays until the pointer leaves.
             _navOut = true;
-            NavSlide.X = 0;
+            PlaceNav(0);
             _hideNav.Start();
         }
         else
         {
             _navOut = false;
-            NavHost.Visibility = Visibility.Collapsed;
-            NavSlide.X = NavAway;
+            NavHost.IsVisible = false;
+            PlaceNav(NavAway);
         }
     }
 
@@ -135,7 +140,7 @@ public partial class MainWindow
         _hideNav.Stop();
         if (AppSettings.Current.NavPinned || _navOut) return;
         _navOut = true;
-        NavHost.Visibility = Visibility.Visible;
+        NavHost.IsVisible = true;
         Slide(0, null);
     }
 
@@ -144,7 +149,7 @@ public partial class MainWindow
         _hideNav.Stop();
         if (AppSettings.Current.NavPinned || !_navOut) return;
         if (_navByKeyboard) return;
-        if (NavPanel.IsMouseOver || NavStrip.IsMouseOver) { _hideNav.Start(); return; }
+        if (NavPanel.IsPointerOver || NavStrip.IsPointerOver) { _hideNav.Start(); return; }
         CloseNav();
     }
 
@@ -154,13 +159,26 @@ public partial class MainWindow
         if (!_navOut) return;
         _navOut = false;
         _navByKeyboard = false;
-        Slide(NavAway, () => { if (!_navOut && !AppSettings.Current.NavPinned) NavHost.Visibility = Visibility.Collapsed; });
+        Slide(NavAway, () => { if (!_navOut && !AppSettings.Current.NavPinned) NavHost.IsVisible = false; });
+    }
+
+    private static TransformOperations Moved(double x) =>
+        TransformOperations.Parse(string.Create(System.Globalization.CultureInfo.InvariantCulture, $"translateX({x}px)"));
+
+    /// <summary>Puts the panel somewhere at once.</summary>
+    private void PlaceNav(double x)
+    {
+        NavHost.Transitions = null;
+        NavHost.RenderTransform = Moved(x);
     }
 
     private void Slide(double to, Action? then)
     {
-        var slide = new DoubleAnimation(to, NavSlideTime) { EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut } };
-        if (then != null) slide.Completed += (_, _) => then();
-        NavSlide.BeginAnimation(TranslateTransform.XProperty, slide);
+        NavHost.Transitions = new Transitions
+        {
+            new TransformOperationsTransition { Property = RenderTransformProperty, Duration = NavSlideTime, Easing = new CubicEaseOut() },
+        };
+        NavHost.RenderTransform = Moved(to);
+        if (then != null) DispatcherTimer.RunOnce(then, NavSlideTime);
     }
 }

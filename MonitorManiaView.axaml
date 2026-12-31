@@ -1,8 +1,7 @@
-<UserControl x:Class="SystemMania.MonitorManiaView"
-             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+<local:ManiaPage x:Class="SystemMania.MonitorManiaView"
+             xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             xmlns:local="clr-namespace:SystemMania"
-             Foreground="{DynamicResource Ink}">
+             xmlns:local="using:SystemMania">
     <Grid Margin="0,10,0,0">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
@@ -26,7 +25,7 @@
                 </Grid.RowDefinitions>
 
                 <!-- Heat and power -->
-                <Border Style="{StaticResource Card}" Padding="16,12">
+                <Border Classes="card" Padding="16,12">
                     <DockPanel>
                         <TextBlock DockPanel.Dock="Top" Text="HEAT AND POWER" FontSize="12" FontWeight="SemiBold"
                                    Foreground="{DynamicResource Muted}"/>
@@ -41,7 +40,7 @@
                 </Border>
 
                 <!-- Is anything being held back? -->
-                <Border Grid.Row="1" Style="{StaticResource Card}" Padding="16,12" Margin="0,10,0,0">
+                <Border Grid.Row="1" Classes="card" Padding="16,12" Margin="0,10,0,0">
                     <DockPanel>
                         <TextBlock DockPanel.Dock="Top" Text="THROTTLING" FontSize="12" FontWeight="SemiBold"
                                    Foreground="{DynamicResource Muted}"/>
@@ -50,7 +49,7 @@
                                    Foreground="{DynamicResource Muted}"/>
                         <TextBlock x:Name="WindowsNote" DockPanel.Dock="Bottom" FontSize="12" TextWrapping="Wrap"
                                    Foreground="{DynamicResource Muted}" Margin="0,6,0,0"/>
-                        <DataGrid x:Name="EventsGrid" AutoGenerateColumns="False" IsReadOnly="True" SelectionMode="Single"
+                        <DataGrid x:Name="EventsGrid" x:DataType="local:ThrottleEvent"
                                   MinHeight="60">
                             <DataGrid.Columns>
                                 <DataGridTextColumn Header="When" Binding="{Binding WhenText}" Width="120"/>
@@ -65,21 +64,21 @@
             </Grid>
 
             <!-- What is using the PC -->
-            <Border Grid.Column="2" Style="{StaticResource Card}" Padding="16,12">
+            <Border Grid.Column="2" Classes="card" Padding="16,12">
                 <DockPanel>
                     <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8">
                         <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
-                            <RadioButton x:Name="ByCpu" Content="CPU" Style="{StaticResource Segment}" IsChecked="True" Click="Sort_Click"/>
-                            <RadioButton x:Name="ByMemory" Content="Memory" Style="{StaticResource Segment}" Margin="6,0,0,0" Click="Sort_Click"/>
-                            <RadioButton x:Name="ByGpu" Content="GPU" Style="{StaticResource Segment}" Margin="6,0,0,0" Click="Sort_Click"/>
-                            <RadioButton x:Name="ByDisk" Content="Disk" Style="{StaticResource Segment}" Margin="6,0,0,0" Click="Sort_Click"/>
+                            <RadioButton x:Name="ByCpu" Content="CPU" Classes="segment" IsChecked="True" Click="Sort_Click"/>
+                            <RadioButton x:Name="ByMemory" Content="Memory" Classes="segment" Margin="6,0,0,0" Click="Sort_Click"/>
+                            <RadioButton x:Name="ByGpu" Content="GPU" Classes="segment" Margin="6,0,0,0" Click="Sort_Click"/>
+                            <RadioButton x:Name="ByDisk" Content="Disk" Classes="segment" Margin="6,0,0,0" Click="Sort_Click"/>
                         </StackPanel>
                         <TextBlock Text="BUSIEST PROGRAMS" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center"
                                    Foreground="{DynamicResource Muted}"/>
                     </DockPanel>
                     <TextBlock x:Name="ProcessNote" DockPanel.Dock="Bottom" FontSize="12" TextWrapping="Wrap"
                                Foreground="{DynamicResource Muted}" Margin="0,6,0,0"/>
-                    <DataGrid x:Name="ProcessGrid" AutoGenerateColumns="False" IsReadOnly="True" SelectionMode="Single"
+                    <DataGrid x:Name="ProcessGrid" x:DataType="local:ProcessUse"
                               CanUserSortColumns="False">
                         <DataGrid.Columns>
                             <DataGridTextColumn Header="Program" Binding="{Binding Name}" Width="*"/>
@@ -93,4 +92,4 @@
             </Border>
         </Grid>
     </Grid>
-</UserControl>
+</local:ManiaPage>

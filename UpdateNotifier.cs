@@ -1,6 +1,5 @@
 using System.Diagnostics;
 using System.IO;
-using Forms = System.Windows.Forms;
 
 namespace SystemMania;
 
@@ -13,17 +12,7 @@ public static class UpdateNotifier
     public static void Run(int count, string firstTitle)
     {
         string text = count == 1 ? "1 new driver update is available" : $"{count} new driver updates are available";
-        var done = new Forms.ApplicationContext();
-        using var icon = new Forms.NotifyIcon
-        {
-            Icon = System.Drawing.Icon.ExtractAssociatedIcon(Environment.ProcessPath!) ?? System.Drawing.SystemIcons.Information,
-            Text = "System Mania – " + text, // tooltip (63 characters at most)
-            Visible = true,
-            BalloonTipTitle = "System Mania",
-            BalloonTipText = text + (firstTitle.Length > 0 ? $":\n{firstTitle}" + (count > 1 ? " and more" : "") : "") +
-                             "\nClick to open System Mania.",
-            BalloonTipIcon = Forms.ToolTipIcon.Info,
-        };
+        using var icon = new NotifyIcon("System Mania – " + text);
 
         void Open()
         {
@@ -35,23 +24,17 @@ public static class UpdateNotifier
                 Process.Start(new ProcessStartInfo(app) { UseShellExecute = true, Arguments = "--scan" });
             }
             catch (Exception) { }
-            done.ExitThread();
+            NotifyIcon.EndLoop();
         }
 
-        var menu = new Forms.ContextMenuStrip();
-        menu.Items.Add("Open System Mania", null, (_, _) => Open());
-        menu.Items.Add("Dismiss", null, (_, _) => done.ExitThread());
-        icon.ContextMenuStrip = menu;
-        icon.BalloonTipClicked += (_, _) => Open();
-        icon.MouseClick += (_, e) => { if (e.Button == Forms.MouseButtons.Left) Open(); };
-        icon.ShowBalloonTip(20000);
+        icon.Menu.Add(("Open System Mania", Open));
+        icon.Menu.Add(("Dismiss", NotifyIcon.EndLoop));
+        icon.BalloonClicked += Open;
+        icon.Clicked += Open;
+        icon.Notify("System Mania", text + (firstTitle.Length > 0 ? $":\n{firstTitle}" + (count > 1 ? " and more" : "") : "") +
+                                    "\nClick to open System Mania.");
 
         // The icon stays until it is clicked or dismissed, but not for ever.
-        var expiry = new Forms.Timer { Interval = (int)TimeSpan.FromHours(12).TotalMilliseconds };
-        expiry.Tick += (_, _) => done.ExitThread();
-        expiry.Start();
-
-        Forms.Application.Run(done);
-        icon.Visible = false;
+        NotifyIcon.RunLoop(TimeSpan.FromHours(12));
     }
 }

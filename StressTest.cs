@@ -2,8 +2,13 @@ using System.IO;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text.Json;
-using System.Windows;
-using System.Windows.Controls;
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
+using Avalonia.Interactivity;
+using Avalonia.Layout;
+using Avalonia.Media;
+using Avalonia.Threading;
 
 namespace SystemMania;
 
@@ -285,7 +290,7 @@ public class StressTestView : ManiaPage
     private readonly ComboBox _adapter = new() { MinWidth = 220, Margin = new Thickness(0, 0, 16, 0) };
     private readonly ComboBox _length = new() { Width = 120, Margin = new Thickness(0, 0, 12, 0) };
     private readonly Button _start, _stop;
-    private readonly ProgressBar _bar = new() { Height = 8, Minimum = 0, Maximum = 1, Margin = new Thickness(0, 10, 0, 0), Visibility = Visibility.Collapsed };
+    private readonly ProgressBar _bar = new() { Height = 8, Minimum = 0, Maximum = 1, Margin = new Thickness(0, 10, 0, 0), IsVisible = false };
     private readonly TextBlock _live = Ui.Muted("");
     private readonly StackPanel _verdict = new();
     private readonly LineChart _chart;
@@ -298,13 +303,13 @@ public class StressTestView : ManiaPage
     {
         _start = Ui.Button("Start stress test", () => _ = RunAsync(), primary: true);
         _stop = Ui.Button("Stop", () => _cancel?.Cancel());
-        _stop.Visibility = Visibility.Collapsed;
+        _stop.IsVisible = false;
         foreach (var (text, minutes) in new[] { ("1 minute", 1.0), ("5 minutes", 5), ("15 minutes", 15), ("30 minutes", 30), ("1 hour", 60) })
             _length.Items.Add(new ComboBoxItem { Content = text, Tag = minutes });
         _length.SelectedIndex = 1;
 
         var controls = new WrapPanel { Margin = new Thickness(0, 4, 0, 0) };
-        foreach (UIElement item in new UIElement[] { _cpu, _memory, _gpu, _adapter, Ui.Muted("for  "), _length, _start, _stop }) controls.Children.Add(item);
+        foreach (Control item in new Control[] { _cpu, _memory, _gpu, _adapter, Ui.Muted("for  "), _length, _start, _stop }) controls.Children.Add(item);
         ((TextBlock)controls.Children[4]).VerticalAlignment = VerticalAlignment.Center;
 
         var top = new StackPanel();
@@ -346,7 +351,7 @@ public class StressTestView : ManiaPage
                 foreach (var adapter in GpuBenchmark.Adapters()) _adapter.Items.Add(adapter);
             }
             catch (Exception) { }
-            _adapter.DisplayMemberPath = "Name";
+            _adapter.DisplayMemberBinding = new Avalonia.Data.Binding("Name");
             if (_adapter.Items.Count > 0) _adapter.SelectedIndex = 0; else _gpu.IsChecked = _gpu.IsEnabled = false;
             _past.ItemsSource = StressTest.Load().AsEnumerable().Reverse().ToList();
         });
@@ -368,17 +373,17 @@ public class StressTestView : ManiaPage
         bool cpu = _cpu.IsChecked == true, memory = _memory.IsChecked == true;
         var gpu = _gpu.IsChecked == true ? _adapter.SelectedItem as GpuAdapter : null;
         if (!cpu && !memory && gpu == null) return;
-        if (Benchmarks.OnBattery && MessageBox.Show(Window.GetWindow(this),
+        if (Benchmarks.OnBattery && await MessageBox.ShowAsync(Ui.WindowOf(this),
                 "The PC is on battery. A stress test drains it quickly and runs slower than on mains.\n\nRun it anyway?", "System Mania",
                 MessageBoxButton.OKCancel, MessageBoxImage.Question) != MessageBoxResult.OK) return;
-        double minutes = (double)((ComboBoxItem)_length.SelectedItem).Tag;
+        double minutes = (double)((ComboBoxItem)_length.SelectedItem!).Tag!;
         _cancel = new CancellationTokenSource();
-        _start.Visibility = Visibility.Collapsed;
-        _stop.Visibility = _bar.Visibility = Visibility.Visible;
+        _start.IsVisible = false;
+        _stop.IsVisible = _bar.IsVisible = true;
         _cpu.IsEnabled = _memory.IsEnabled = _gpu.IsEnabled = _adapter.IsEnabled = _length.IsEnabled = false;
         foreach (var series in new[] { _cpuTemp, _gpuTemp, _speed }) series.Values.Clear();
 
-        void Sampled(MonitorSample sample) => Dispatcher.BeginInvoke(() =>
+        void Sampled(MonitorSample sample) => Dispatcher.UIThread.Post(() =>
         {
             if (sample.CpuTempC is double c) _cpuTemp.Values.Add(c);
             if ((gpu != null ? sample.Gpus.FirstOrDefault(g => g.Name == gpu.Name) : sample.Gpus.FirstOrDefault())?.TempC is double t) _gpuTemp.Values.Add(t);
@@ -406,8 +411,8 @@ public class StressTestView : ManiaPage
         finally
         {
             MonitorHub.Sampled -= Sampled;
-            _start.Visibility = Visibility.Visible;
-            _stop.Visibility = _bar.Visibility = Visibility.Collapsed;
+            _start.IsVisible = true;
+            _stop.IsVisible = _bar.IsVisible = false;
             _cpu.IsEnabled = _memory.IsEnabled = _adapter.IsEnabled = _length.IsEnabled = true;
             _gpu.IsEnabled = _adapter.Items.Count > 0;
         }

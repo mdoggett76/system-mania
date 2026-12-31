@@ -1,6 +1,11 @@
 using System.Globalization;
-using System.Windows;
-using System.Windows.Media;
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Controls.Documents;
+using Avalonia.Interactivity;
+using Avalonia.Layout;
+using Avalonia.Media;
+using Avalonia.Threading;
 
 namespace SystemMania;
 
@@ -20,7 +25,7 @@ public class ChartSeries
 /// A small line chart drawn directly: one or more series against a shared vertical scale,
 /// with optional dots, an area fill, and dashed markers at chosen points along the bottom axis.
 /// </summary>
-public class LineChart : FrameworkElement
+public class LineChart : Control
 {
     public static readonly Color Blue = Color.FromRgb(0x3B, 0x82, 0xF6);
     public static readonly Color Orange = Color.FromRgb(0xF5, 0x9E, 0x0B);
@@ -51,23 +56,24 @@ public class LineChart : FrameworkElement
     public LineChart()
     {
         Action redraw = InvalidateVisual;
-        Loaded += (_, _) => Theme.Changed += redraw;
-        Unloaded += (_, _) => Theme.Changed -= redraw;
+        Loaded += (_, _) => SystemMania.Theme.Changed += redraw;
+        Unloaded += (_, _) => SystemMania.Theme.Changed -= redraw;
     }
 
     public void Refresh() => InvalidateVisual();
 
-    protected override void OnRender(DrawingContext dc)
+    public override void Render(DrawingContext dc)
     {
         bool labelled = XStart.Length > 0 || XEnd.Length > 0;
         double left = 46, top = 6, bottom = labelled ? 22 : 6;
-        double w = ActualWidth - left - 6, h = ActualHeight - top - bottom;
+        double w = Bounds.Width - left - 6, h = Bounds.Height - top - bottom;
         if (w < 20 || h < 20) return;
 
-        var lineBrush = TryFindResource("Line") as Brush ?? Brushes.Gray;
-        var textBrush = TryFindResource("Muted") as Brush ?? Brushes.Gray;
+        var lineBrush = this.FindResource("Line") as IBrush ?? Brushes.Gray;
+        var textBrush = this.FindResource("Muted") as IBrush ?? Brushes.Gray;
         var gridPen = new Pen(lineBrush, 1);
-        double dpi = VisualTreeHelper.GetDpi(this).PixelsPerDip;
+        var typeface = new Typeface(TextElement.GetFontFamily(this));
+        FormattedText Words(string text) => new(text, CultureInfo.CurrentCulture, FlowDirection.LeftToRight, typeface, 10.5, textBrush);
 
         var all = Series.SelectMany(s => s.Values).ToList();
         double max = all.Count > 0 ? all.Max() : 1, min = 0;
@@ -85,9 +91,8 @@ public class LineChart : FrameworkElement
         {
             double value = min + (max - min) * i / 2, y = top + h - h * i / 2;
             dc.DrawLine(gridPen, new Point(left, y), new Point(left + w, y));
-            var label = new FormattedText(Format(value) + Unit, CultureInfo.CurrentCulture, FlowDirection.LeftToRight,
-                new Typeface("Segoe UI"), 10.5, textBrush, dpi);
-            dc.DrawText(label, new Point(left - 6 - label.Width, Math.Clamp(y - label.Height / 2, 0, ActualHeight - label.Height)));
+            var label = Words(Format(value) + Unit);
+            dc.DrawText(label, new Point(left - 6 - label.Width, Math.Clamp(y - label.Height / 2, 0, Bounds.Height - label.Height)));
         }
 
         bool placed = Series.Any(s => s.X != null);
@@ -108,9 +113,7 @@ public class LineChart : FrameworkElement
 
         if (labelled)
         {
-            var typeface = new Typeface("Segoe UI");
-            var start = new FormattedText(XStart, CultureInfo.CurrentCulture, FlowDirection.LeftToRight, typeface, 10.5, textBrush, dpi);
-            var end = new FormattedText(XEnd, CultureInfo.CurrentCulture, FlowDirection.LeftToRight, typeface, 10.5, textBrush, dpi);
+            FormattedText start = Words(XStart), end = Words(XEnd);
             dc.DrawText(start, new Point(left, top + h + 5));
             if (XEnd != XStart) dc.DrawText(end, new Point(left + w - end.Width, top + h + 5));
         }
@@ -126,17 +129,19 @@ public class LineChart : FrameworkElement
                 var geometry = new StreamGeometry();
                 using (var g = geometry.Open())
                 {
-                    g.BeginFigure(new Point(X(0, n), Y(series.Values[0])), false, false);
-                    for (int i = 1; i < n; i++) g.LineTo(new Point(X(i, n), Y(series.Values[i])), true, true);
+                    g.BeginFigure(new Point(X(0, n), Y(series.Values[0])), false);
+                    for (int i = 1; i < n; i++) g.LineTo(new Point(X(i, n), Y(series.Values[i])));
+                    g.EndFigure(false);
                 }
                 if (Fill)
                 {
                     var area = new StreamGeometry();
                     using (var g = area.Open())
                     {
-                        g.BeginFigure(new Point(X(0, n), top + h), true, true);
-                        for (int i = 0; i < n; i++) g.LineTo(new Point(X(i, n), Y(series.Values[i])), false, false);
-                        g.LineTo(new Point(X(n - 1, n), top + h), false, false);
+                        g.BeginFigure(new Point(X(0, n), top + h), true);
+                        for (int i = 0; i < n; i++) g.LineTo(new Point(X(i, n), Y(series.Values[i])));
+                        g.LineTo(new Point(X(n - 1, n), top + h));
+                        g.EndFigure(true);
                     }
                     dc.DrawGeometry(new SolidColorBrush(Color.FromArgb(0x30, series.Color.R, series.Color.G, series.Color.B)), null, area);
                 }
