@@ -20,6 +20,8 @@ version of each, and finds, explains and installs available updates.
   installed again when Windows still holds it, for when a new driver causes trouble.
 - **Home** – a health score out of 100 with the reasons behind it, a timeline of everything on
   record, and a monthly report saved as a web page.
+- **Updates of System Mania itself** – “Updates…” at the top sets when it looks for them: as it starts, and daily, weekly
+  or monthly while it is left open.
 - **App Mania** – updates for installed programs through winget.
 - **Disk Mania** – details of each disk, live activity, speed tests judged against each drive's
   rating, a life forecast, and where the space went (folder sizes, largest and duplicate files).

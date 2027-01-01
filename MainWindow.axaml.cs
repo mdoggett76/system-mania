@@ -75,6 +75,28 @@ public partial class MainWindow : ManiaWindow
 
     private void Theme_Click(object? sender, RoutedEventArgs e) => _ = new ThemeWindow().ShowOver(this);
 
+    // ---------- System Mania's own updates ----------
+
+    private void Updates_Click(object? sender, RoutedEventArgs e) => _ = new UpdatesWindow(AppUpdater.Updates).ShowOver(this);
+
+    /// <summary>An update was downloaded while the window is open: a button in the status bar offers the restart.</summary>
+    public void OfferUpdate(string version)
+    {
+        UpdateReady.Content = $"Version {version} is ready – restart now";
+        UpdateReady.IsVisible = true;
+    }
+
+    private async void UpdateReady_Click(object? sender, RoutedEventArgs e)
+    {
+        if (_busy)
+        {
+            await MessageBox.ShowAsync(this, "System Mania is busy with your drivers. Restart it when that has finished.", "System Mania",
+                MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+        AppUpdater.RestartToUpdate();
+    }
+
     /// <summary>The header's buttons and the status bar belong to Driver Mania.</summary>
     // ---------- Background service ----------
 

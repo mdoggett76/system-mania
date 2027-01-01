@@ -98,6 +98,8 @@ public partial class App : Application
         var window = new MainWindow(autoScan, machine, items);
         desktop.MainWindow = window;
         window.Show();
+        AppUpdater.Updates.Ready += version => Dispatcher.UIThread.Post(() => window.OfferUpdate(version));
+        AppUpdater.Updates.Watch();
         splash.Close();
         desktop.ShutdownMode = ShutdownMode.OnMainWindowClose;
     }
