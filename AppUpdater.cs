@@ -1,6 +1,6 @@
 using System.Reflection;
-using Velopack;
-using Velopack.Sources;
+using Mania.Common.Suite;
+using Mania.Common.Updates;
 
 namespace SystemMania;
 
@@ -10,6 +10,9 @@ public static class AppUpdater
     public const string RepositoryUrl = "https://github.com/mdoggett76/system-mania";
 
     private static readonly TimeSpan CheckTimeout = TimeSpan.FromSeconds(15);
+
+    /// <summary>System Mania's own updates, and the settings for when it looks for them.</summary>
+    public static ProgramUpdates Updates { get; } = new(new GitHubUpdates(RepositoryUrl), new UpdateSettings(SharedFolder.Default, "system-mania"));
 
     /// <summary>The running version as shown to the user, e.g. "V0.1" or "V0.1.2".</summary>
     public static string VersionLabel
@@ -22,7 +25,7 @@ public static class AppUpdater
     }
 
     /// <summary>
-    /// Checks for a newer release and, if there is one, downloads and installs it and restarts
+    /// When the settings want a look now, checks for a newer release and, if there is one, downloads and installs it and restarts
     /// the app. Returns true when a restart into the new version is under way.
     /// Never throws: a failed check must not stop the app from starting.
     /// </summary>
@@ -30,38 +33,35 @@ public static class AppUpdater
     {
         try
         {
-            var manager = new UpdateManager(new GithubSource(RepositoryUrl, null, prerelease: false));
-            if (!manager.IsInstalled)
+            if (!Updates.IsInstalled)
             {
                 status("Update check skipped – not running from an installed copy");
                 return false;
             }
+            if (!Updates.WantedAtStart) return false;
 
             status("Checking for updates…");
-            var check = manager.CheckForUpdatesAsync();
-            if (await Task.WhenAny(check, Task.Delay(CheckTimeout)) != check)
-            {
-                status("Update check timed out – continuing");
-                return false;
-            }
-
-            var update = await check;
-            if (update == null)
+            var newVersion = await Updates.FindAsync(CheckTimeout);
+            if (newVersion == null)
             {
                 status($"System Mania {VersionLabel} is up to date");
                 return false;
             }
 
-            var newVersion = update.TargetFullRelease.Version;
             status($"Downloading update {newVersion}…");
             progress(0);
-            await manager.DownloadUpdatesAsync(update, percent => progress(percent));
+            await Updates.DownloadAsync(percent => progress(percent));
 
             progress(null);
             status($"Installing update {newVersion} and restarting…");
             await Task.Delay(800); // let the message be seen before the window goes away
-            manager.ApplyUpdatesAndRestart(update.TargetFullRelease);
+            Updates.ApplyAndRestart();
             return true;
+        }
+        catch (TimeoutException)
+        {
+            status("Update check timed out – continuing");
+            return false;
         }
         catch (Exception)
         {
@@ -69,5 +69,12 @@ public static class AppUpdater
             status("Could not check for updates – continuing");
             return false;
         }
+    }
+
+    /// <summary>Closes System Mania and opens the update that has been downloaded.</summary>
+    public static void RestartToUpdate()
+    {
+        Updates.ApplyAfterExit();
+        App.Quit();
     }
 }

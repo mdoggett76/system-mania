@@ -34,6 +34,9 @@
                 <Button DockPanel.Dock="Right" Content="Theme…" Classes="flat"
                         VerticalAlignment="Center" Margin="0,0,10,0" Click="Theme_Click"
                         ToolTip.Tip="Choose System Mania's colours, including Theme Mania's themes"/>
+                <Button DockPanel.Dock="Right" Content="Updates…" Classes="flat"
+                        VerticalAlignment="Center" Margin="0,0,10,0" Click="Updates_Click"
+                        ToolTip.Tip="Choose when System Mania checks for a newer version of itself"/>
                 <Button DockPanel.Dock="Right" Content="Background checks…" Classes="flat"
                         VerticalAlignment="Center" Margin="0,0,10,0" Click="Schedule_Click"
                         ToolTip.Tip="Choose how often System Mania checks for drivers, tests the disks and runs benchmarks by itself"/>
@@ -293,6 +296,8 @@
             <DockPanel>
                 <TextBlock x:Name="VersionText" DockPanel.Dock="Right" FontSize="12" Foreground="{DynamicResource Muted}"
                            VerticalAlignment="Center" Margin="16,0,0,0"/>
+                <Button x:Name="UpdateReady" DockPanel.Dock="Right" Classes="flat" Padding="10,3" FontSize="12" IsVisible="False"
+                        VerticalAlignment="Center" Margin="16,0,0,0" Click="UpdateReady_Click"/>
                 <DockPanel x:Name="DriverStatus">
                     <ProgressBar x:Name="Progress" DockPanel.Dock="Right" Width="180" Height="6"
                                  IsIndeterminate="True" IsVisible="False" VerticalAlignment="Center"

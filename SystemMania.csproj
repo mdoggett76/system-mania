@@ -24,9 +24,10 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="common\src\Mania.Common\Mania.Common.csproj" />
+    <ProjectReference Include="common\src\Mania.Common.Updates\Mania.Common.Updates.csproj" />
   </ItemGroup>
-  <Target Name="CheckCommon" BeforeTargets="CollectPackageReferences;ResolveProjectReferences" Condition="!Exists('common\src\Mania.Common\Mania.Common.csproj')">
-    <Error Text="The common folder is empty. Run: git submodule update --init" />
+  <Target Name="CheckCommon" BeforeTargets="CollectPackageReferences;ResolveProjectReferences" Condition="!Exists('common\src\Mania.Common.Updates\Mania.Common.Updates.csproj')">
+    <Error Text="The common folder is empty or out of date. Run: git submodule update --init" />
   </Target>
 
   <!-- The drawing library brings 100 MB of its own debugging symbols, which no one needs installed. -->

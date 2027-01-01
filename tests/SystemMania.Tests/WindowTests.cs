@@ -29,7 +29,8 @@ public class WindowTests(Screens screens)
     {
         Screens.Wear(theme);
         foreach (var (window, name) in new (Window, string)[]
-                 { (new ThemeWindow(), "themes"), (new ScheduleWindow(firstRun: true), "schedule first run"), (new ScheduleWindow(firstRun: false), "schedule") })
+                 { (new ThemeWindow(), "themes"), (new ScheduleWindow(firstRun: true), "schedule first run"), (new ScheduleWindow(firstRun: false), "schedule"),
+                   (new UpdatesWindow(AppUpdater.Updates), "updates") })
         {
             window.Show();
             await Screens.Draw(window, $"{theme} {name}");
@@ -75,5 +76,54 @@ public class WindowTests(Screens screens)
         Assert.Single(owner.OwnedWindows).Close();
         Assert.Equal(MessageBoxResult.No, await asked.WaitAsync(TimeSpan.FromSeconds(5)));
         owner.Close();
+    });
+}
+
+/// <summary>An update source with a newer version, for the update settings.</summary>
+file sealed class NewerVersion : Mania.Common.Updates.IUpdateSource
+{
+    public bool IsInstalled => true;
+    public string? CurrentVersion => "2.2.0";
+    public Task<string?> FindAsync() => Task.FromResult<string?>("2.3.0");
+    public Task DownloadAsync(Action<int>? percent) => Task.CompletedTask;
+    public void ApplyAndRestart() { }
+    public void ApplyAfterExit() { }
+}
+
+[Collection("Screens")]
+public class UpdatesWindowTests(Screens screens)
+{
+    [Fact]
+    public Task The_update_settings_are_kept_and_an_update_found_is_offered() => screens.Run(async () =>
+    {
+        Screens.Wear("dark");
+        var folder = new Mania.Common.Suite.SharedFolder(Path.Combine(Path.GetTempPath(), "sm-updates-" + Guid.NewGuid().ToString("N")));
+        try
+        {
+            var settings = new Mania.Common.Updates.UpdateSettings(folder, "system-mania");
+            using var updates = new Mania.Common.Updates.ProgramUpdates(new NewerVersion(), settings);
+            var main = new MainWindow(false) { Width = 980 };
+            main.Show();
+            updates.Ready += main.OfferUpdate;
+
+            var window = new UpdatesWindow(updates);
+            window.Show();
+            window.GetVisualDescendants().OfType<CheckBox>().Single().IsChecked = false;
+            window.GetVisualDescendants().OfType<ComboBox>().Single().SelectedIndex = 2;
+            void Press(string words) => window.GetVisualDescendants().OfType<Button>().Single(b => b.Content as string == words)
+                .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Press("Check now");
+            await Screens.Draw(window, "updates found");
+            Press("Save");
+
+            Assert.Equal(new Mania.Common.Updates.UpdateChoices(false, Mania.Common.Updates.UpdateSchedule.Weekly), settings.Choices);
+            Assert.NotNull(settings.LastChecked);
+            await Screens.Draw(main, "update offered");
+            var offer = main.FindControl<Button>("UpdateReady")!;
+            Assert.True(offer.IsVisible);
+            Assert.Contains("2.3.0", (string)offer.Content!);
+            main.Close();
+        }
+        finally { if (Directory.Exists(folder.Path)) Directory.Delete(folder.Path, recursive: true); }
     });
 }
