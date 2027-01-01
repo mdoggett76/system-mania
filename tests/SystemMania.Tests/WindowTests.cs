@@ -114,11 +114,14 @@ public class UpdatesWindowTests(Screens screens)
                 .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             Press("Check now");
             await Screens.Draw(window, "updates found");
-            Press("Save");
+            Assert.False(main.FindControl<Button>("UpdateReady")!.IsVisible);       // nothing is downloaded before it is asked for
+            Assert.Null(updates.ReadyVersion);
+            Press("Download and install");
+            await Screens.Draw(main, "update offered");
+            Assert.False(window.IsVisible);
 
             Assert.Equal(new Mania.Common.Updates.UpdateChoices(false, Mania.Common.Updates.UpdateSchedule.Weekly), settings.Choices);
             Assert.NotNull(settings.LastChecked);
-            await Screens.Draw(main, "update offered");
             var offer = main.FindControl<Button>("UpdateReady")!;
             Assert.True(offer.IsVisible);
             Assert.Contains("2.3.0", (string)offer.Content!);

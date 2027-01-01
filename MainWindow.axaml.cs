@@ -77,7 +77,10 @@ public partial class MainWindow : ManiaWindow
 
     // ---------- System Mania's own updates ----------
 
-    private void Updates_Click(object? sender, RoutedEventArgs e) => _ = new UpdatesWindow(AppUpdater.Updates).ShowOver(this);
+    private async void Updates_Click(object? sender, RoutedEventArgs e)
+    {
+        if (await new UpdatesWindow(AppUpdater.Updates).ShowOver(this)) UpdateReady_Click(sender, e);
+    }
 
     /// <summary>An update was downloaded while the window is open: a button in the status bar offers the restart.</summary>
     public void OfferUpdate(string version)
