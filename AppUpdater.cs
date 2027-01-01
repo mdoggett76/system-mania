@@ -11,8 +11,12 @@ public static class AppUpdater
 
     private static readonly TimeSpan CheckTimeout = TimeSpan.FromSeconds(15);
 
-    /// <summary>System Mania's own updates, and the settings for when it looks for them.</summary>
-    public static ProgramUpdates Updates { get; } = new(new GitHubUpdates(RepositoryUrl), new UpdateSettings(SharedFolder.Default, "system-mania"));
+    /// <summary>
+    /// System Mania's own updates, and the settings for when it looks for them. SYSTEM_MANIA_UPDATE_URL names a folder or
+    /// address holding a Velopack feed instead of GitHub, to try an update without publishing it.
+    /// </summary>
+    public static ProgramUpdates Updates { get; } = new(
+        new GitHubUpdates(RepositoryUrl, feed: Environment.GetEnvironmentVariable("SYSTEM_MANIA_UPDATE_URL")), new UpdateSettings(SharedFolder.Default, "system-mania"));
 
     /// <summary>The running version as shown to the user, e.g. "V0.1" or "V0.1.2".</summary>
     public static string VersionLabel
