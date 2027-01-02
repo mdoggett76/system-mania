@@ -75,10 +75,20 @@ public static class AppUpdater
         }
     }
 
-    /// <summary>Closes System Mania and opens the update that has been downloaded.</summary>
-    public static void RestartToUpdate()
+    /// <summary>
+    /// The user wants the downloaded update: closes System Mania, updates it and opens it again, as soon as <paramref name="free"/>
+    /// says that it can close.
+    /// </summary>
+    public static async Task InstallAsync(Func<bool> free, Action waiting)
     {
-        Updates.ApplyAfterExit();
-        App.Quit();
+        try
+        {
+            await Updates.InstallAsync(free, waiting, () =>
+            {
+                App.Quit();
+                return true;
+            });
+        }
+        catch (Exception) { } // it goes in the next time System Mania starts
     }
 }

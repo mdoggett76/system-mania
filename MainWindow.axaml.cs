@@ -77,27 +77,28 @@ public partial class MainWindow : ManiaWindow
 
     // ---------- System Mania's own updates ----------
 
-    private async void Updates_Click(object? sender, RoutedEventArgs e)
+    private void Updates_Click(object? sender, RoutedEventArgs e)
     {
-        if (await new UpdatesWindow(AppUpdater.Updates).ShowOver(this)) UpdateReady_Click(sender, e);
+        var window = new UpdatesWindow(AppUpdater.Updates);
+        window.Install += InstallUpdate;
+        _ = window.ShowOver(this);
     }
 
-    /// <summary>An update was downloaded while the window is open: a button in the status bar offers the restart.</summary>
+    /// <summary>The schedule downloaded an update while the window is open: a button in the status bar offers to install it.</summary>
     public void OfferUpdate(string version)
     {
-        UpdateReady.Content = $"Version {version} is ready – restart now";
+        UpdateReady.Content = Mania.Common.Updates.UpdateWords.Offer(version);
         UpdateReady.IsVisible = true;
     }
 
-    private async void UpdateReady_Click(object? sender, RoutedEventArgs e)
+    private void UpdateReady_Click(object? sender, RoutedEventArgs e) => InstallUpdate();
+
+    /// <summary>Closes, updates and opens System Mania again. While it is busy with drivers, that waits until it has finished.</summary>
+    private void InstallUpdate()
     {
-        if (_busy)
-        {
-            await MessageBox.ShowAsync(this, "System Mania is busy with your drivers. Restart it when that has finished.", "System Mania",
-                MessageBoxButton.OK, MessageBoxImage.Information);
-            return;
-        }
-        AppUpdater.RestartToUpdate();
+        UpdateReady.IsVisible = false;
+        _ = AppUpdater.InstallAsync(() => !_busy && OwnedWindows.Count == 0, () => StatusText.Text = Mania.Common.Updates.UpdateWords.Waiting(
+            AppUpdater.Updates.ReadyVersion, _busy ? "System Mania has finished with your drivers" : "you close the window that is open in System Mania"));
     }
 
     /// <summary>The header's buttons and the status bar belong to Driver Mania.</summary>

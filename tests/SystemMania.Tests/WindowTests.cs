@@ -105,8 +105,15 @@ public class UpdatesWindowTests(Screens screens)
             var main = new MainWindow(false) { Width = 980 };
             main.Show();
             updates.Ready += main.OfferUpdate;
+            await updates.LookAsync();                                              // what the schedule does
+            var offer = main.FindControl<Button>("UpdateReady")!;
+            Assert.True(offer.IsVisible);
+            Assert.Contains("2.3.0", (string)offer.Content!);
+            await Screens.Draw(main, "update offered");
 
             var window = new UpdatesWindow(updates);
+            bool install = false;
+            window.Install += () => install = true;
             window.Show();
             window.GetVisualDescendants().OfType<CheckBox>().Single().IsChecked = false;
             window.GetVisualDescendants().OfType<ComboBox>().Single().SelectedIndex = 2;
@@ -114,17 +121,13 @@ public class UpdatesWindowTests(Screens screens)
                 .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             Press("Check now");
             await Screens.Draw(window, "updates found");
-            Assert.False(main.FindControl<Button>("UpdateReady")!.IsVisible);       // nothing is downloaded before it is asked for
-            Assert.Null(updates.ReadyVersion);
-            Press("Download and install");
-            await Screens.Draw(main, "update offered");
+            Press("Install now");
+            await Screens.Draw(main, "update chosen");
             Assert.False(window.IsVisible);
+            Assert.True(install);
 
             Assert.Equal(new Mania.Common.Updates.UpdateChoices(false, Mania.Common.Updates.UpdateSchedule.Weekly), settings.Choices);
             Assert.NotNull(settings.LastChecked);
-            var offer = main.FindControl<Button>("UpdateReady")!;
-            Assert.True(offer.IsVisible);
-            Assert.Contains("2.3.0", (string)offer.Content!);
             main.Close();
         }
         finally { if (Directory.Exists(folder.Path)) Directory.Delete(folder.Path, recursive: true); }

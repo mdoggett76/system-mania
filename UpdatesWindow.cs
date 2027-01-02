@@ -90,7 +90,10 @@ public class UpdatesWindow : ManiaWindow
         _check.IsEnabled = true;
     }
 
-    /// <summary>Downloads what "Check now" found, then closes with true: the main window restarts into it.</summary>
+    /// <summary>An update the user chose is downloaded: have it installed. Raised also when this window has been closed.</summary>
+    public event Action? Install;
+
+    /// <summary>Downloads what "Check now" found, then has it installed.</summary>
     private async Task InstallAsync()
     {
         _check.IsEnabled = _install.IsEnabled = false;
@@ -100,7 +103,13 @@ public class UpdatesWindow : ManiaWindow
             if (!_install.IsEnabled) _status.Text = UpdateWords.Downloading(_updates.AvailableVersion, percent);
         }));
         _check.IsEnabled = _install.IsEnabled = true;
-        if (answer != UpdateAnswer.Ready) Warn(UpdateWords.NotDownloaded);
-        else if (IsVisible && Save()) Close(true);          // closed meanwhile: the status bar offers the restart
+        if (answer != UpdateAnswer.Ready)
+        {
+            Warn(UpdateWords.NotDownloaded);
+            return;
+        }
+        _status.Text = UpdateWords.Installing(Program, _updates.AvailableVersion);
+        if (IsVisible && Save()) Close();
+        Install?.Invoke();                                  // it goes in once this window has closed
     }
 }
